@@ -1,0 +1,13 @@
+# Source-grounded design notes
+
+Upstream inspected: Sileo/Sileo `main`, tree/commit snapshot reported by API as `c9f70158a037dc76b91c450e72af2de0514dd3ee`. Relevant public source URLs:
+- `Sileo/UI/PackageViewController/PackageViewController.swift`: `PackageViewController`, UIKit overrides `viewDidLayoutSubviews`, `downloadButton: PackageQueueButton`, `packageInfoView: UIStackView`. UIKit override is ObjC dispatchable; ordinary Swift stored properties are NOT assumed ObjC-visible.
+- `Sileo/UI/PackageViewController/PackageViewController.xib`: header horizontal UIStackView contains icon, text stack, PackageQueueButton. Insert one arrangedSubview immediately before the existing button; do not replace or retarget it.
+- `Sileo/UI/PackageViewController/DepictionView/DepictionTabView/DepictionTabView.swift`: only the active native tab content is attached to the view hierarchy. Collecting current subviews gives current tab, not detached inactive changelog text.
+- `Sileo/UI/PackageViewController/DepictionView/DepictionMarkdownView/DepictionMarkdownViewFast.swift` and `DepictionMarkdownViewSlow.swift`: body text is CSTextView; reflow height comes from a separate private Swift attributedString. Directly replacing textView alone would desynchronize height, so this beta uses a separate reader instead.
+- `Sileo/Contrib/CSTextView.swift`: Swift `attributedText` not annotated @objc; `respondsToSelector` may fail. Never use unguarded KVC or ivar offsets to access it.
+- `Sileo/Contrib/CSTextRenderView.swift`: `attributedText.didSet` assigns `accessibilityLabel = attributedText?.string` and staticText traits. The reader can collect this UIKit string under allowed native depiction containers without interpreting Swift ABI. The optional ObjC attributedText getter is only used if it really exists with an object return signature.
+
+Local static corroboration only: Sileo 2.5.1-15, Bundle ID org.coolstar.SileoStore, MinOS15.0 on iOS16.5. Runtime class strings include Sileo.PackageViewController, PackageQueueButton, CSTextView and CSTextRenderView. Bundle/Info.plist and binary were only read; no install, runtime injection or actual selector/UI test. The local copies are NOT in this repository or source artifact. This does not establish compatibility with all Sileo forks/releases.
+
+Network proof: public phrase “Legacy folder panel, but with a modern UI!” was sent explicitly during development to MyMemory. HTTP200 responseStatus200 returned “旧版文件夹面板，但采用现代化用户界面！”. This is a one-phrase endpoint reachability check, not a device/plugin end-to-end test. Google endpoints timed out and a Microsoft Edge auth endpoint returned404; neither is used or silently retried by this tweak.
