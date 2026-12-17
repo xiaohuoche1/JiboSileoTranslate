@@ -33,4 +33,4 @@ include $(THEOS_MAKE_PATH)/bundle.mk
 
 # Seal the complete resource-bearing bundle, not only its Mach-O executable.
 after-stage::
-	@if command -v xcrun >/dev/null 2>&1; then /usr/bin/codesign --force --sign - --timestamp=none --identifier com.jiboteng.sileotranslate.prefs "$(THEOS_STAGING_DIR)$(THEOS_PACKAGE_INSTALL_PREFIX)/Library/PreferenceBundles/JBSTPrefs.bundle"; fi
+	@if command -v xcrun >/dev/null 2>&1; then /usr/bin/codesign --force --sign - --timestamp=none --identifier com.jiboteng.sileotranslate.prefs "$(THEOS_STAGING_DIR)/Library/PreferenceBundles/JBSTPrefs.bundle"; fi
