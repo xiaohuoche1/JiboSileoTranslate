@@ -44,8 +44,11 @@ static void CheckStored(NSString *path, BOOL expected, NSDictionary *unknown) {
     // The writer must emit a plist boolean, not a truthy string or integer.
     CHECK(CFGetTypeID((__bridge CFTypeRef)value) == CFBooleanGetTypeID());
     CHECK([value boolValue] == expected);
+    id token=disk[@"DisableToken"];
+    CHECK(!token || ([token isKindOfClass:NSString.class] && [token length]>0));
     NSMutableDictionary *rest = [disk mutableCopy];
     [rest removeObjectForKey:@"Enabled"];
+    [rest removeObjectForKey:@"DisableToken"];
     CHECK([rest isEqualToDictionary:unknown]);
 }
 
@@ -168,6 +171,23 @@ int main(int argc, const char *argv[]) { @autoreleasepool {
     CHECK(JBSSettingsEnabled());
     CheckStored(path, YES, unknown);
 
+    // A successful OFF cannot be lost when the final value returns to ON.
+    NSString *beforeToggle=[JBSSettingsDisableToken() copy];
+    RunChild(executable, @"--child-write", NO);
+    RunChild(executable, @"--child-write", YES);
+    CHECK(JBSSettingsEnabled()); // No notification delivery is needed for this test.
+    CHECK([JBSSettingsDisableToken() isEqualToString:beforeToggle]);
+    JBSSettingsReload();
+    CHECK(JBSSettingsEnabled());
+    NSString *afterToggle=[JBSSettingsDisableToken() copy];
+    CHECK(afterToggle.length>0 && ![beforeToggle isEqualToString:afterToggle]);
+    for (NSUInteger i=0; i<8; ++i) {
+        JBSSettingsReload();
+        CHECK([JBSSettingsDisableToken() isEqualToString:afterToggle]);
+    }
+    CHECK(JBSSettingsSetEnabled(YES));
+    CHECK([JBSSettingsDisableToken() isEqualToString:afterToggle]);
+
     // Bool/NSNumber decoding is explicit; NSString's boolValue is not accepted.
     NSArray *values = @[@YES, @NO, @0, @1, @2, @(-1), @"YES", @"NO", @"1",
         @[], @{}, [NSData data], [NSDate dateWithTimeIntervalSince1970:0]];
@@ -241,7 +261,7 @@ int main(int argc, const char *argv[]) { @autoreleasepool {
 
     CHECK([fm removeItemAtPath:root error:NULL]);
     printf("{\"settings_foundation_checks\":%lu,\"toggle_cycles\":64,"
-        "\"child_processes\":4,\"permission_case_skipped\":%s,"
+        "\"child_processes\":6,\"permission_case_skipped\":%s,"
         "\"darwin_delivery_tested\":false,\"device_tested\":false,\"success\":true}\n",
         checks, permissionCaseSkipped ? "true" : "false");
 } return 0; }

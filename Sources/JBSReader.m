@@ -11,10 +11,11 @@
 @property(nonatomic,strong) UIBarButtonItem *retryButton;
 @property(nonatomic) BOOL busy;
 @property(nonatomic) BOOL disabled;
+@property(nonatomic,copy) NSString *disableToken;
 @end
 @implementation JBSReaderController
 - (instancetype)initWithText:(NSString *)text {
-    if ((self=[super initWithNibName:nil bundle:nil])) { _original=[text copy]; _translator=[JBSTranslator new]; }
+    if ((self=[super initWithNibName:nil bundle:nil])) { _original=[text copy]; _translator=[JBSTranslator new]; _disableToken=[JBSSettingsDisableToken() copy]; }
     return self;
 }
 - (void)viewDidLoad {
@@ -58,7 +59,7 @@
 }
 - (void)start {
     JBSSettingsReload();
-    if (self.disabled || !JBSSettingsEnabled()) { [self disableTranslation]; return; }
+    if (self.disabled || !JBSSettingsEnabled() || ![self.disableToken isEqualToString:JBSSettingsDisableToken()]) { [self disableTranslation]; return; }
     if (self.busy) { [self.translator cancel]; return; }
     self.busy=YES; self.retryButton.title=@"取消";
     self.statusLabel.text=@"正在分段翻译… MyMemory · 英文 → 简体中文";
@@ -67,7 +68,7 @@
     [self.translator translateText:self.original completion:^(NSString *text,NSError *error) {
         JBSReaderController *s=weakSelf; if (!s || s.disabled) return;
         JBSSettingsReload();
-        if (!JBSSettingsEnabled()) { [s disableTranslation]; return; }
+        if (!JBSSettingsEnabled() || ![s.disableToken isEqualToString:JBSSettingsDisableToken()]) { [s disableTranslation]; return; }
         s.busy=NO; s.retryButton.title=@"重试";
         if (text) {
             s.translated=text;

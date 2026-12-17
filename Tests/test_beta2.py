@@ -308,6 +308,25 @@ class Beta2Contracts(unittest.TestCase):
         self.assertRegex(callback, r"\breturn\b")
         self.assertIn("dataDetectorTypes", code(self.reader))
 
+    def test_durable_disable_invalidates_only_changed_sessions(self):
+        writer = function(self.settings, "JBSSettingsSetEnabled")
+        self.assertRegex(writer, r'if\s*\(\s*!enabled\s*\)\s*next\[@"DisableToken"\]\s*=\s*NSUUID\.UUID\.UUIDString')
+        self.assertIn('JBSSettingsDisableToken', code(self.settings_header))
+        changed = method(self.tweak, "settingsChanged")
+        self.assertIn('JBSSettingsDisableToken()', changed)
+        self.assertIn('isEqualToString:token', changed)
+        # No-op foreground refresh exits before incrementing or cancelling UI.
+        self.assertLess(changed.index('if (!changed)'), changed.index('++self.settingsGeneration'))
+        self.assertLess(changed.index('++self.settingsGeneration'), changed.index('disableTranslation'))
+        for selector in ('start',):
+            body = method(self.reader, selector)
+            self.assertIn('self.disableToken isEqualToString:JBSSettingsDisableToken()', body)
+            self.assertIn('s.disableToken isEqualToString:JBSSettingsDisableToken()', body)
+        tap = method(self.tweak, 'tap')
+        self.assertIn('[weakSelf settingsChanged]', tap)
+        build = source('Makefile')
+        self.assertLess(build.index('"$(THEOS_BIN_PATH)/convert_xml_plist.sh"'), build.index('/usr/bin/codesign --force --sign - --timestamp=none --identifier com.jiboteng.sileotranslate.prefs'))
+
     def test_version_dependencies_and_honest_privacy_copy(self):
         control = email.parser.Parser().parsestr(source("control"))
         self.assertEqual(control["Package"], "com.jiboteng.sileotranslate")

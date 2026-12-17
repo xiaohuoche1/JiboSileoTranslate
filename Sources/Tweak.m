@@ -64,6 +64,8 @@ static void JBSCollect(UIView *view,BOOL body,NSMutableArray *blocks,NSUInteger 
 @property(nonatomic,strong) UIButton *button;
 @property(nonatomic) BOOL attaching;
 @property(nonatomic) NSUInteger settingsGeneration;
+@property(nonatomic) BOOL settingsEnabled;
+@property(nonatomic,copy) NSString *disableToken;
 @property(nonatomic,weak) UIViewController *ownedModal;
 @property(nonatomic,weak) JBSReaderController *reader;
 - (void)settingsChanged;
@@ -73,8 +75,12 @@ static void JBSCollect(UIView *view,BOOL body,NSMutableArray *blocks,NSUInteger 
 static NSHashTable *JBSStates;
 @implementation JBSSileoState
 - (void)settingsChanged {
+    BOOL enabled=JBSSettingsEnabled();
+    NSString *token=JBSSettingsDisableToken();
+    BOOL changed=self.settingsEnabled!=enabled || ![self.disableToken isEqualToString:token];
+    if (!changed) { if (enabled) [self attach]; return; }
+    self.settingsEnabled=enabled; self.disableToken=token;
     ++self.settingsGeneration;
-    if (JBSSettingsEnabled()) { [self attach]; return; }
     UIButton *button=self.button; self.button=nil;
     // Remove only the button we own, never the purchase/install control.
     if ([button.superview isKindOfClass:UIStackView.class]) [(UIStackView *)button.superview removeArrangedSubview:button];
@@ -83,6 +89,7 @@ static NSHashTable *JBSStates;
     UIViewController *modal=self.ownedModal;
     if (modal && self.controller.presentedViewController==modal) [modal dismissViewControllerAnimated:NO completion:nil];
     self.ownedModal=nil; self.reader=nil;
+    if (enabled) [self attach];
 }
 - (void)showMessage:(NSString *)message {
     if (self.controller.presentedViewController) return;
@@ -119,6 +126,7 @@ static NSHashTable *JBSStates;
 }
 - (void)openReader:(NSString *)text {
     JBSSettingsReload();
+    [self settingsChanged];
     if (!JBSSettingsEnabled()) { [self settingsChanged]; return; }
     UIViewController *vc=self.controller;
     if (!vc.view.window || vc.presentedViewController) return;
@@ -131,6 +139,7 @@ static NSHashTable *JBSStates;
 }
 - (void)tap {
     JBSSettingsReload();
+    [self settingsChanged];
     if (!JBSSettingsEnabled()) { [self settingsChanged]; return; }
     UIViewController *vc=self.controller;
     if (!vc.view.window || vc.presentedViewController) return;
@@ -150,11 +159,14 @@ static NSHashTable *JBSStates;
     [alert addAction:[UIAlertAction actionWithTitle:@"同意并翻译" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
         (void)action;
         JBSSettingsReload();
+        [weakSelf settingsChanged];
         if (!JBSSettingsEnabled() || weakSelf.settingsGeneration!=generation) return;
         [NSUserDefaults.standardUserDefaults setBool:YES forKey:JBSConsentKey];
         // Present after the consent sheet's dismissal transition. Disabling or
         // toggling off/on invalidates this pending operation permanently.
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.4*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
+            JBSSettingsReload();
+            [weakSelf settingsChanged];
             if (weakSelf.settingsGeneration==generation) [weakSelf openReader:text];
         });
     }]];
@@ -174,6 +186,7 @@ static void JBSLayout(id object,SEL selector) {
     JBSSileoState *state=objc_getAssociatedObject(object,&JBSStateKey);
     if (!state) {
         state=[JBSSileoState new]; state.controller=object;
+        state.settingsEnabled=JBSSettingsEnabled(); state.disableToken=JBSSettingsDisableToken();
         [JBSStates addObject:state];
         objc_setAssociatedObject(object,&JBSStateKey,state,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
