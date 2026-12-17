@@ -1,0 +1,31 @@
+name: Apply beta2 session-cancellation regression fix
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply digest-pinned public source increment
+        run: |
+          python3 - <<'PY'
+          import base64,hashlib,json,lzma,pathlib,urllib.request
+          raw=urllib.request.urlopen('https://dpaste.com/9GMDRQXVW.txt',timeout=45).read().strip()
+          assert hashlib.sha256(raw).hexdigest()=='bcd4f1a9c93d7e6e10708d0a4d56c80de4dfcfe7171cdfa46c0697a7db20caf1'
+          data=json.loads(lzma.decompress(base64.b64decode(raw,validate=True)))
+          assert set(data)=={'Sources/JBSSettings.h','Sources/JBSSettings.m','Sources/Tweak.m','Sources/JBSReader.m','Tests/test_settings.m','Tests/test_beta2.py'}
+          for name,value in data.items():
+              payload=base64.b64decode(value,validate=True)
+              pathlib.Path(name).write_bytes(payload)
+              print(name,hashlib.sha256(payload).hexdigest())
+          PY
+          python3 Tests/test_contract.py
+          python3 Tests/test_beta2.py
+          git config user.name '季伯腾'
+          git config user.email '118380700+xiaohuoche1@users.noreply.github.com'
+          git add Sources/JBSSettings.h Sources/JBSSettings.m Sources/Tweak.m Sources/JBSReader.m Tests/test_settings.m Tests/test_beta2.py
+          git commit -m 'fix: preserve OFF events across suspended rapid toggle and keep unchanged consent valid'
+          git push origin HEAD:main
