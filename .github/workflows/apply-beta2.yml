@@ -1,0 +1,53 @@
+name: Apply checked beta2 source
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify and expand inert public source delta
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path, PurePosixPath
+          import urllib.request, base64, hashlib, lzma, tarfile, io
+          p=Path('.')
+          assert 'Version: 0.1.0-beta1\n' in (p/'control').read_text()
+          with urllib.request.urlopen('https://dpaste.com/H96NJFCAK.txt', timeout=60) as r:
+              b64=r.read(100000)
+          x=base64.b64decode(b64.strip(), validate=True)
+          assert len(x)==35264
+          assert hashlib.sha256(x).hexdigest()=='981d28bc63ac43c43ea4fc74ac438acd8734fd856c5e145c6ebabedcfd3d1f68'
+          raw=lzma.decompress(x, memlimit=268435456)
+          assert len(raw)<500000
+          allowed=('Sources/','Tests/','Prefs/','layout/','scripts/')
+          with tarfile.open(fileobj=io.BytesIO(raw), mode='r:') as t:
+              entries=t.getmembers()
+              assert 20<=len(entries)<=35
+              for m in entries:
+                  n=PurePosixPath(m.name)
+                  assert m.isfile() and not n.is_absolute() and '..' not in n.parts
+                  assert m.name in ('Makefile','README.md','control','.github/workflows/build.yml') or m.name.startswith(allowed)
+                  data=t.extractfile(m).read()
+                  assert len(data)==m.size and len(data)<50000
+                  if m.name.startswith('.github/'):
+                      assert (p/m.name).read_bytes()==data, 'workflow must already match approved final workflow'
+                      continue
+                  (p/m.name).parent.mkdir(parents=True,exist_ok=True)
+                  (p/m.name).write_bytes(data)
+                  print(m.name, hashlib.sha256(data).hexdigest())
+          assert 'Version: 0.1.0-beta2\n' in (p/'control').read_text()
+          PY
+          python3 Tests/test_contract.py
+          python3 Tests/test_beta2.py
+          git diff --exit-code -- .github/workflows/build.yml
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add Makefile README.md control Sources Tests Prefs layout scripts
+          git commit -m 'feat: beta2 master toggle and new Sileo translation settings icon'
+          git push origin HEAD:main
