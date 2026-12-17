@@ -13,7 +13,7 @@ f=plistlib.loads((p/'JiboSileoTranslate.plist').read_bytes())
 check(f=={'Filter':{'Bundles':['org.coolstar.SileoStore']}})
 for s in ['JBSOSAllowed','JBSOriginalLayout(object,selector)','class_addMethod(cls,selector','class_replaceMethod(cls,selector','insertArrangedSubview:button atIndex:index','CSTextRenderView','text=view.accessibilityLabel','if (!budget)','10000','允许联网翻译','MyMemory','长按','DepictionWebView']:
  check(s in t)
-for forbidden in ['method_exchangeImplementations','object_setIvar','identifierForVendor','Authorization','Keychain','WKWebView','UIWebView','setPackage:','removeArrangedSubview','system(','dlopen(']:
+for forbidden in ['method_exchangeImplementations','object_setIvar','identifierForVendor','Authorization','Keychain','WKWebView','UIWebView','setPackage:','system(','dlopen(']:
  check(forbidden not in t+e+r)
 for s in ['ephemeralSessionConfiguration','HTTPShouldSetCookies=NO','config.URLCache=nil','generation!=strongSelf.generation','NSURLErrorCancelled','https://api.mymemory.translated.net/get','sessionConfiguration','450','NSUTF8StringEncoding','responseStatus','quotaFinished']:
  check(s in e)

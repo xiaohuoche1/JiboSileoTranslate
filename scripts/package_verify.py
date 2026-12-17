@@ -7,13 +7,39 @@ assert scheme in ('rootless','roothide')
 def run(*args):
  r=subprocess.run(list(map(str,args)),check=True,text=True,capture_output=True)
  print('$',' '.join(map(str,args))); print(r.stdout+r.stderr,end=''); return r.stdout
+def verify_bundle(root):
+ bundle=root/'Library/PreferenceBundles/JBSTPrefs.bundle'
+ exe=bundle/'JBSTPrefs'
+ run('/usr/bin/codesign','--verify','--strict','--all-architectures','--verbose=2',bundle)
+ assert set(run('xcrun','lipo','-archs',exe).split())=={'arm64','arm64e'}
+ assert '/System/Library/PrivateFrameworks/Preferences.framework/Preferences' in run('xcrun','otool','-L',exe)
+ symbols=run('xcrun','nm','-m',exe)
+ assert '_OBJC_CLASS_$_JBSTPrefsController' in symbols
+ assert '_OBJC_CLASS_$_PSListController' in symbols
+ info=plistlib.loads((bundle/'Info.plist').read_bytes())
+ assert info['NSPrincipalClass']=='JBSTPrefsController'
+ assert info['CFBundleExecutable']=='JBSTPrefs'
+ entrydir=root/'Library/PreferenceLoader/Preferences'
+ entry=plistlib.loads((entrydir/'JBSTPrefs.plist').read_bytes())['entry']
+ assert entry['bundle']=='JBSTPrefs' and entry['detail']=='JBSTPrefsController'
+ assert entry['icon']=='JBSTIcon-v2.png'
+ spec=plistlib.loads((bundle/'Root.plist').read_bytes())
+ switch=[s for s in spec['items'] if s.get('cell')=='PSSwitchCell']
+ assert len(switch)==1 and switch[0]['default'] is True
+ assert switch[0]['get']=='getEnabled:' and switch[0]['set']=='setEnabled:specifier:'
+ for name,size in [('JBSTIcon-v2.png',29),('JBSTIcon-v2@2x.png',58),('JBSTIcon-v2@3x.png',87)]:
+  icon=(bundle/name).read_bytes()
+  assert icon==(entrydir/name).read_bytes()==(Path('Prefs/Resources')/name).read_bytes()
+  assert icon[:8]==b'\x89PNG\r\n\x1a\n' and int.from_bytes(icon[16:20],'big')==size and int.from_bytes(icon[20:24],'big')==size
+ assert not list(root.rglob('Preferences.framework')),'declaration stub must not ship'
 packages=list(Path('packages').glob('*.deb')); assert len(packages)==1,packages
-out=Path('dist')/f'JiboSileoTranslate_0.1.0-beta1_{scheme}.deb';out.parent.mkdir(exist_ok=True)
+out=Path('dist')/f'JiboSileoTranslate_0.1.0-beta2_{scheme}.deb';out.parent.mkdir(exist_ok=True)
 with tempfile.TemporaryDirectory() as td:
  run('dpkg-deb','-R',packages[0],td)
  root=Path(td)/('var/jb' if scheme=='rootless' else '')
  lib=root/'Library/MobileSubstrate/DynamicLibraries/JiboSileoTranslate.dylib'
  assert lib.is_file()
+ verify_bundle(root)
  run('/usr/bin/codesign','--verify','--strict','--all-architectures','--verbose=2',lib)
  before={str(p.relative_to(Path(td))):hashlib.sha256(p.read_bytes()).hexdigest() for p in Path(td).rglob('*') if p.is_file()}
  for d in Path(td).rglob('*'):
@@ -23,6 +49,7 @@ with tempfile.TemporaryDirectory() as td:
   run('dpkg-deb','-R',out,verify)
   after={str(p.relative_to(Path(verify))):hashlib.sha256(p.read_bytes()).hexdigest() for p in Path(verify).rglob('*') if p.is_file()}
   assert before==after,'repacking changed a signed file'
+  verify_bundle(Path(verify)/('var/jb' if scheme=='rootless' else ''))
   lib=Path(verify)/('var/jb' if scheme=='rootless' else '')/'Library/MobileSubstrate/DynamicLibraries/JiboSileoTranslate.dylib'
   run('/usr/bin/codesign','--verify','--strict','--all-architectures','--verbose=2',lib)
   arches=run('xcrun','lipo','-archs',lib).split(); assert set(arches)=={'arm64','arm64e'}
@@ -36,7 +63,7 @@ with tempfile.TemporaryDirectory() as td:
  assert run('dpkg-deb','-f',out,'Architecture').strip()=={'rootless':'iphoneos-arm64','roothide':'iphoneos-arm64e'}[scheme]
  assert run('dpkg-deb','-f',out,'Name').strip()=='季伯 sileo 翻译'
  assert run('dpkg-deb','-f',out,'Package').strip()=='com.jiboteng.sileotranslate'
- assert run('dpkg-deb','-f',out,'Version').strip()=='0.1.0-beta1'
+ assert run('dpkg-deb','-f',out,'Version').strip()=='0.1.0-beta2'
  data=subprocess.check_output(['dpkg-deb','--fsys-tarfile',out])
  with tarfile.open(fileobj=io.BytesIO(data),mode='r:') as tar:
   for member in tar:

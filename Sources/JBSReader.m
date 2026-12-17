@@ -1,4 +1,5 @@
 #import "JBSReader.h"
+#import "JBSSettings.h"
 #import "../Engine/JBSTranslator.h"
 @interface JBSReaderController ()
 @property(nonatomic,copy) NSString *original;
@@ -9,6 +10,7 @@
 @property(nonatomic,strong) JBSTranslator *translator;
 @property(nonatomic,strong) UIBarButtonItem *retryButton;
 @property(nonatomic) BOOL busy;
+@property(nonatomic) BOOL disabled;
 @end
 @implementation JBSReaderController
 - (instancetype)initWithText:(NSString *)text {
@@ -48,14 +50,24 @@
     ]];
     [self start];
 }
+- (void)disableTranslation {
+    self.disabled=YES;
+    [self.translator cancel];
+    self.busy=NO; self.retryButton.enabled=NO;
+    self.statusLabel.text=@"翻译已关闭 · 当前请求已取消";
+}
 - (void)start {
+    JBSSettingsReload();
+    if (self.disabled || !JBSSettingsEnabled()) { [self disableTranslation]; return; }
     if (self.busy) { [self.translator cancel]; return; }
     self.busy=YES; self.retryButton.title=@"取消";
     self.statusLabel.text=@"正在分段翻译… MyMemory · 英文 → 简体中文";
     if (self.mode.selectedSegmentIndex==0) self.textView.text=@"翻译中，可随时切换查看原文。";
     __weak typeof(self) weakSelf=self;
     [self.translator translateText:self.original completion:^(NSString *text,NSError *error) {
-        JBSReaderController *s=weakSelf; if (!s) return;
+        JBSReaderController *s=weakSelf; if (!s || s.disabled) return;
+        JBSSettingsReload();
+        if (!JBSSettingsEnabled()) { [s disableTranslation]; return; }
         s.busy=NO; s.retryButton.title=@"重试";
         if (text) {
             s.translated=text;

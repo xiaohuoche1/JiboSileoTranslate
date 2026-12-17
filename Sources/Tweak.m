@@ -3,6 +3,7 @@
 #import <objc/message.h>
 #import "JBSReader.h"
 #import "JBSPlatform.h"
+#import "JBSSettings.h"
 static NSString *const JBSConsentKey=@"com.jiboteng.sileotranslate.consent.mymemory.v1";
 static char JBSStateKey;
 static BOOL JBSNamed(id object,NSString *name) {
@@ -62,10 +63,27 @@ static void JBSCollect(UIView *view,BOOL body,NSMutableArray *blocks,NSUInteger 
 @property(nonatomic,weak) UIViewController *controller;
 @property(nonatomic,strong) UIButton *button;
 @property(nonatomic) BOOL attaching;
+@property(nonatomic) NSUInteger settingsGeneration;
+@property(nonatomic,weak) UIViewController *ownedModal;
+@property(nonatomic,weak) JBSReaderController *reader;
+- (void)settingsChanged;
 - (void)attach;
 - (void)tap;
 @end
+static NSHashTable *JBSStates;
 @implementation JBSSileoState
+- (void)settingsChanged {
+    ++self.settingsGeneration;
+    if (JBSSettingsEnabled()) { [self attach]; return; }
+    UIButton *button=self.button; self.button=nil;
+    // Remove only the button we own, never the purchase/install control.
+    if ([button.superview isKindOfClass:UIStackView.class]) [(UIStackView *)button.superview removeArrangedSubview:button];
+    [button removeFromSuperview];
+    [self.reader disableTranslation];
+    UIViewController *modal=self.ownedModal;
+    if (modal && self.controller.presentedViewController==modal) [modal dismissViewControllerAnimated:NO completion:nil];
+    self.ownedModal=nil; self.reader=nil;
+}
 - (void)showMessage:(NSString *)message {
     if (self.controller.presentedViewController) return;
     UIAlertController *alert=[UIAlertController alertControllerWithTitle:@"季伯 sileo 翻译" message:message preferredStyle:UIAlertControllerStyleAlert];
@@ -73,7 +91,7 @@ static void JBSCollect(UIView *view,BOOL body,NSMutableArray *blocks,NSUInteger 
     [self.controller presentViewController:alert animated:YES completion:nil];
 }
 - (void)attach {
-    if (self.attaching || !self.controller.isViewLoaded || self.button.superview) return;
+    if (!JBSSettingsEnabled() || self.attaching || !self.controller.isViewLoaded || self.button.superview) return;
     self.attaching=YES;
     NSUInteger budget=1200; UIButton *purchase=JBSFindPurchase(self.controller.view,&budget);
     if (purchase) {
@@ -100,14 +118,20 @@ static void JBSCollect(UIView *view,BOOL body,NSMutableArray *blocks,NSUInteger 
     self.attaching=NO;
 }
 - (void)openReader:(NSString *)text {
+    JBSSettingsReload();
+    if (!JBSSettingsEnabled()) { [self settingsChanged]; return; }
     UIViewController *vc=self.controller;
     if (!vc.view.window || vc.presentedViewController) return;
-    UINavigationController *nav=[[UINavigationController alloc] initWithRootViewController:[[JBSReaderController alloc] initWithText:text]];
+    JBSReaderController *reader=[[JBSReaderController alloc] initWithText:text];
+    UINavigationController *nav=[[UINavigationController alloc] initWithRootViewController:reader];
+    self.reader=reader; self.ownedModal=nav;
     nav.modalPresentationStyle=UIModalPresentationPageSheet;
     if (@available(iOS 15.0,*)) nav.sheetPresentationController.prefersGrabberVisible=YES;
     [vc presentViewController:nav animated:YES completion:nil];
 }
 - (void)tap {
+    JBSSettingsReload();
+    if (!JBSSettingsEnabled()) { [self settingsChanged]; return; }
     UIViewController *vc=self.controller;
     if (!vc.view.window || vc.presentedViewController) return;
     NSUInteger budget=1600; UIView *root=JBSFindTab(vc.view,&budget);
@@ -122,18 +146,25 @@ static void JBSCollect(UIView *view,BOOL body,NSMutableArray *blocks,NSUInteger 
     UIAlertController *alert=[UIAlertController alertControllerWithTitle:@"允许联网翻译？" message:@"当前详情/更新日志中的文字及你的 IP 地址会发送至第三方 MyMemory（translated.net），服务方可能保存或复用提交的文本。免费服务有额度限制。\n\n不会读取账号、购买凭据或其他页面；请勿发送敏感内容。仅翻译原生正文，不含图片。长按“译”可撤回本次授权。" preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
     __weak typeof(self) weakSelf=self;
+    NSUInteger generation=self.settingsGeneration;
     [alert addAction:[UIAlertAction actionWithTitle:@"同意并翻译" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
         (void)action;
+        JBSSettingsReload();
+        if (!JBSSettingsEnabled() || weakSelf.settingsGeneration!=generation) return;
         [NSUserDefaults.standardUserDefaults setBool:YES forKey:JBSConsentKey];
-        // Present after the consent sheet's dismissal transition.
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.4*NSEC_PER_SEC)),dispatch_get_main_queue(),^{ [weakSelf openReader:text]; });
+        // Present after the consent sheet's dismissal transition. Disabling or
+        // toggling off/on invalidates this pending operation permanently.
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.4*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
+            if (weakSelf.settingsGeneration==generation) [weakSelf openReader:text];
+        });
     }]];
+    self.ownedModal=alert;
     [vc presentViewController:alert animated:YES completion:nil];
 }
 - (void)options:(UILongPressGestureRecognizer *)gesture {
     if (gesture.state!=UIGestureRecognizerStateBegan) return;
     [NSUserDefaults.standardUserDefaults removeObjectForKey:JBSConsentKey];
-    [self showMessage:@"已撤回 MyMemory 联网同意，下次翻译会再次询问。\n\n季伯 sileo 翻译 0.1.0-beta1\n当前为原生正文中文阅读面板，不会改动购买或安装按钮。" ];
+    [self showMessage:@"已撤回 MyMemory 联网同意，下次翻译会再次询问。\n\n季伯 sileo 翻译 0.1.0-beta2\n当前为原生正文中文阅读面板，不会改动购买或安装按钮。" ];
 }
 @end
 static void (*JBSOriginalLayout)(id,SEL);
@@ -143,9 +174,18 @@ static void JBSLayout(id object,SEL selector) {
     JBSSileoState *state=objc_getAssociatedObject(object,&JBSStateKey);
     if (!state) {
         state=[JBSSileoState new]; state.controller=object;
+        [JBSStates addObject:state];
         objc_setAssociatedObject(object,&JBSStateKey,state,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     [state attach];
+}
+static void JBSRefreshSettings(void) {
+    JBSSettingsReload();
+    for (JBSSileoState *state in JBSStates.allObjects) [state settingsChanged];
+}
+static void JBSSettingsNotification(CFNotificationCenterRef center,void *observer,CFStringRef name,const void *object,CFDictionaryRef info) {
+    (void)center; (void)observer; (void)name; (void)object; (void)info;
+    dispatch_async(dispatch_get_main_queue(),^{ JBSRefreshSettings(); });
 }
 static void JBSInstall(void) {
     if (![NSBundle.mainBundle.bundleIdentifier isEqualToString:@"org.coolstar.SileoStore"]) return;
@@ -157,6 +197,12 @@ static void JBSInstall(void) {
     SEL selector=@selector(viewDidLayoutSubviews);
     Method method=class_getInstanceMethod(cls,selector);
     if (!method || method_getNumberOfArguments(method)!=2) return;
+    JBSStates=[NSHashTable weakObjectsHashTable];
+    JBSSettingsReload();
+    CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(),NULL,JBSSettingsNotification,JBSSettingsDarwinNotification,NULL,CFNotificationSuspensionBehaviorDeliverImmediately);
+    [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *notification) {
+        (void)notification; JBSRefreshSettings();
+    }];
     JBSOriginalLayout=(void (*)(id,SEL))method_getImplementation(method);
     const char *types=method_getTypeEncoding(method);
     // Never mutate UIViewController's inherited implementation globally.

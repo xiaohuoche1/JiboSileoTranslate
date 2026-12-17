@@ -1,8 +1,15 @@
-# 季伯 sileo 翻译 · 0.1.0-beta1
+# 季伯 sileo 翻译 · 0.1.0-beta2
 
-**实验首版；没有在目标设备安装、注入或实测。iOS 15.0–17.3.1 / 全系列机型是适配目标，不是已验证兼容性声明。**
+**实验版本；没有在目标设备安装、注入或实测。iOS 15.0–17.3.1 / 全系列机型是适配目标，不是已验证兼容性声明。**
 
-## 首版行为
+## beta2 新增
+- 系统「设置 → 季伯 sileo 翻译」增加「启用翻译」总开关，未保存过偏好时默认开启；损坏或无法读取的偏好会安全关闭。开关采用原子文件写入，两进程共用同一实现，失败会恢复实际状态并提示。
+- 关闭后移除本插件的「译」按钮、取消当前请求并关闭本插件的阅读/授权面板，不动价格/安装按钮或其他弹窗；重新开启不会自动翻译。通过 Darwin 通知和 Sileo 回到前台时重读同步，若未生效请完全退出重开 Sileo。
+- 默认开启不代表默认联网授权；MyMemory 首次同意、长按撤回、免费额度与接口全部保持不变。**这版没有切换国内接口，也不承诺无需代理即可连接。**关闭总开关不会清除已有隐私同意。
+- 替换设置入口和面板图标为新绘制的青绿购物袋翻译图标；29/58/87px 同源；使用独立文件名降低旧图缓存干扰。
+- 依赖 PreferenceLoader。偏好保存在 mobile 用户的 `Library/Preferences/com.jiboteng.sileotranslate.controls.plist`，不覆盖 Sileo 的账号、购买或授权数据。卸载不会主动清除此文件。
+
+## 阅读行为
 - 在 Sileo 原生插件详情页的价格/获取按钮左侧插入 40pt「译」按钮；不替换价格按钮、不发送购买/安装操作。
 - 点击后读取当前“详情”或“更新日志”标签已加载的原生正文，打开独立的中文阅读面板。面板中可切换中文/原文、选择复制文字、取消请求、手动重试，关闭即回原页面。**不是在原排版中直接替换每个英文控件。**
 - 页面总正文最多 10000 UTF-8 字节；每段最多 450 UTF-8 字节，顺序翻译，不自动截断超长正文。
@@ -16,8 +23,8 @@
 
 ## 目标与安装
 - 最低编译目标 iOS 15.0；运行保护上限 iOS 17.3.1。Apple 编译器分别生成真实 arm64 和 arm64e，再由 Theos 合并。
-- 无根：`JiboSileoTranslate_0.1.0-beta1_rootless.deb`，包架构 iphoneos-arm64，路径 `/var/jb/Library/MobileSubstrate/DynamicLibraries/`。
-- 隐根：`JiboSileoTranslate_0.1.0-beta1_roothide.deb`，包架构 iphoneos-arm64e，RootHide Theos 生成和链接 libroothide，不硬编码当前 .jbroot 名称。
+- 无根：`JiboSileoTranslate_0.1.0-beta2_rootless.deb`，包架构 iphoneos-arm64，路径 `/var/jb/Library/MobileSubstrate/DynamicLibraries/`。
+- 隐根：`JiboSileoTranslate_0.1.0-beta2_roothide.deb`，包架构 iphoneos-arm64e，RootHide Theos 生成和链接 libroothide，不硬编码当前 .jbroot 名称。
 - **仅能在已有兼容越狱/插件加载环境中使用。系统在范围内不代表该机型一定能越狱；TrollStore 单独存在也不等于能加载此 DEB。**不提供对 iOS 17.3.1 / 新机型越狱能力的承诺。没有 rootful 包。
 - 目标 Bundle ID：`org.coolstar.SileoStore`。已静态核对本机 Sileo 2.5.1-15（iOS16.5）的类名/资源连接；不同 Sileo 分支/版本/魔改包需实测。如果找不到原生页面/按钮/正文，安全地不显示按钮或提示未找到，不猜测坐标。
 - 选与你现有环境匹配的**一个** DEB，用包管理器安装，再完全关闭并重开 Sileo（不要由助手自动安装）。若无效果先确认 Sileo 是否允许加载插件。有冲突/闪退，使用其他包管理器或安全模式卸载 `com.jiboteng.sileotranslate`。不删除 Sileo 原数据。

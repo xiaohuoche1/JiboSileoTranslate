@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>title</key>
+    <string>季伯 sileo 翻译</string>
+    <key>items</key>
+    <array>
+        <dict>
+            <key>cell</key>
+            <string>PSGroupCell</string>
+            <key>footerText</key>
+            <string>关闭后将移除 Sileo 中的“译”按钮并取消当前翻译，不会清除已保存的隐私同意。更改后请完全退出并重新打开 Sileo，以确保生效。</string>
+        </dict>
+        <dict>
+            <key>cell</key>
+            <string>PSSwitchCell</string>
+            <key>label</key>
+            <string>启用翻译</string>
+            <key>id</key>
+            <string>translationEnabled</string>
+            <key>key</key>
+            <string>Enabled</string>
+            <key>default</key>
+            <true/>
+            <key>get</key>
+            <string>getEnabled:</string>
+            <key>set</key>
+            <string>setEnabled:specifier:</string>
+        </dict>
+        <dict>
+            <key>cell</key>
+            <string>PSStaticTextCell</string>
+            <key>label</key>
+            <string>版本</string>
+            <key>default</key>
+            <string>0.1.0-beta2</string>
+        </dict>
+        <dict>
+            <key>cell</key>
+            <string>PSGroupCell</string>
+            <key>label</key>
+            <string>隐私说明</string>
+            <key>footerText</key>
+            <string>仅当你在 Sileo 内同意并发起翻译时，当前详情或更新日志中的正文及你的 IP 地址会发送至第三方 MyMemory（translated.net）。服务方可能保存或复用提交的文本，请勿发送敏感内容。关闭上方开关不等于撤回隐私同意。本设置页不联网，不读取账号、购买凭据，也不处理付款。</string>
+        </dict>
+        <dict>
+            <key>cell</key>
+            <string>PSGroupCell</string>
+            <key>label</key>
+            <string>阅读方式</string>
+            <key>footerText</key>
+            <string>译文显示在原生正文阅读面板中，仅翻译可提取的文字，不保留原页面排版，也不翻译图片；不会改动购买或安装按钮。</string>
+        </dict>
+    </array>
+</dict>
+</plist>
