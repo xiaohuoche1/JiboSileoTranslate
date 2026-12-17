@@ -1,0 +1,104 @@
+name: JiboSileoTranslate dual experimental build
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: jbsileo-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: 1
+      HOMEBREW_NO_INSTALL_CLEANUP: 1
+      HOMEBREW_NO_ANALYTICS: 1
+    steps:
+      - uses: actions/checkout@v4
+      - name: Materialize checksum-verified source transport
+        run: |
+          set -euo pipefail
+          umask 022
+          if test -f bootstrap/source.part0.b64; then
+            python3 - <<'PY'
+          import base64,hashlib,io,tarfile,pathlib
+          paths=sorted(pathlib.Path('bootstrap').glob('source.part*.b64'))
+          b=base64.b64decode(b''.join(p.read_bytes() for p in paths),validate=False)
+          expected=pathlib.Path('bootstrap/SHA256').read_text().strip()
+          assert hashlib.sha256(b).hexdigest()==expected
+          with tarfile.open(fileobj=io.BytesIO(b),mode='r:xz') as t:
+              for m in t:
+                  assert m.isfile() and not m.name.startswith('/') and '..' not in pathlib.Path(m.name).parts
+                  assert not m.name.startswith(('.git/','.github/','bootstrap/'))
+                  target=pathlib.Path(m.name);target.parent.mkdir(parents=True,exist_ok=True)
+                  target.write_bytes(t.extractfile(m).read());target.chmod(0o644)
+          PY
+            git rm -r bootstrap
+            git add Engine Sources Tests scripts Makefile control JiboSileoTranslate.plist README.md RESEARCH.md
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Materialize checksum-verified first beta sources'
+            git push origin HEAD:${GITHUB_REF_NAME}
+          fi
+          mkdir -p dist
+      - name: Offline regressions on real Foundation
+        run: |
+          set -euo pipefail
+          python3 Tests/test_contract.py | tee dist/contract-tests.json
+          clang -std=c11 -Wall -Wextra -Werror Tests/test_platform.c -o /tmp/test-platform
+          /tmp/test-platform | tee dist/platform-tests.json
+          clang -std=c11 -fsanitize=undefined -fno-sanitize-recover=all Tests/test_platform.c -o /tmp/test-platform-u
+          /tmp/test-platform-u | tee dist/platform-ubsan.json
+          xcrun clang -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation Tests/test_engine.m Engine/JBSTranslator.m -o /tmp/test-engine
+          /tmp/test-engine | tee dist/foundation-tests.json
+          xcrun clang -fobjc-arc -fblocks -fsanitize=undefined -fno-sanitize-recover=all -framework Foundation Tests/test_engine.m Engine/JBSTranslator.m -o /tmp/test-engine-u
+          /tmp/test-engine-u | tee dist/foundation-ubsan.json
+      - name: Packaging tools and pinned RootHide Theos
+        run: |
+          set -euo pipefail
+          if ! command -v ldid >/dev/null || ! command -v dpkg-deb >/dev/null; then
+            brew install --force-bottle ldid dpkg 2>&1 | tee dist/packaging-tools.log
+          fi
+          export THEOS="$HOME/theos"
+          git init -q "$THEOS"
+          git -C "$THEOS" remote add origin https://github.com/roothide/theos.git
+          git -C "$THEOS" fetch --depth=1 origin 8405d3154af9c452195823f3a486181af04819f2
+          git -C "$THEOS" checkout --detach FETCH_HEAD
+          test "$(git -C "$THEOS" rev-parse 'HEAD^{tree}')" = 29447d4c3d2dca0e1f7e1a6057e0308de51d7a29
+          git -C "$THEOS" submodule update --init --recursive --depth 1
+          SDK_PATH=$(xcrun --sdk iphoneos --show-sdk-path)
+          SDK_VER=$(xcrun --sdk iphoneos --show-sdk-version)
+          mkdir -p "$THEOS/sdks"
+          ln -sfn "$SDK_PATH" "$THEOS/sdks/iPhoneOS${SDK_VER}.sdk"
+          echo "THEOS=$THEOS" >> "$GITHUB_ENV"
+          { sw_vers; xcodebuild -version; xcrun clang --version; echo "SDK $SDK_VER"; git -C "$THEOS" rev-parse HEAD; } | tee dist/toolchain.txt
+          git -C "$THEOS" submodule status --recursive > dist/theos-submodules.txt
+      - name: Rootless package
+        run: |
+          set -euo pipefail
+          rm -rf packages
+          make clean package THEOS_PACKAGE_SCHEME=rootless THEOS_PACKAGE_DEBUG=0 2>&1 | tee dist/rootless-build.log
+          python3 scripts/package_verify.py rootless 2>&1 | tee dist/rootless-verification.log
+      - name: RootHide package
+        run: |
+          set -euo pipefail
+          rm -rf packages
+          make clean package THEOS_PACKAGE_SCHEME=roothide THEOS_PACKAGE_DEBUG=0 2>&1 | tee dist/roothide-build.log
+          python3 scripts/package_verify.py roothide 2>&1 | tee dist/roothide-verification.log
+      - name: Source and honest status
+        run: |
+          set -euo pipefail
+          git archive --format=zip HEAD > dist/JiboSileoTranslate_0.1.0-beta1_source.zip
+          cp README.md RESEARCH.md dist/
+          git rev-parse HEAD > dist/SOURCE_COMMIT
+          printf '%s\n' 'Experimental. No installation/injection or on-device UI test performed. iOS 15.0-17.3.1 / all models is a target, NOT validated compatibility. Requires a jailbreak/runtime capable of loading this tweak in Sileo.' > dist/STATUS.txt
+          (cd dist && shasum -a 256 *.deb *source.zip > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: JiboSileoTranslate-beta-${{ github.run_id }}-${{ github.run_attempt }}
+          path: dist/
+          retention-days: 14
+          if-no-files-found: warn
