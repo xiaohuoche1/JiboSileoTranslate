@@ -2,7 +2,7 @@
 # Disposable Intel GitHub macOS runner only. No brew invocation.
 set -euo pipefail
 [[ $(uname -s) == Darwin && $(uname -m) == x86_64 ]] || { echo 'Requires Intel macOS' >&2; exit 1; }
-PYTHON=$(command -v python3)
+PYTHON=$(xcrun --find python3)
 W=$(mktemp -d "${TMPDIR:-/tmp}/jibo-intel.XXXXXX")
 cd "$W"
 # Hashes: Homebrew/homebrew-core@d4d3052274b6f3b199fbfaba2108285c684e0e3f.
@@ -20,19 +20,20 @@ sudo mkdir -p /usr/local/Cellar /usr/local/opt
 while read -r name ver hash; do
   repo=${name/@//}
   # QQ== is a public anonymous marker, not a user credential.
-  curl -fLsS --retry 3 -H 'Authorization: Bearer QQ==' \
+  /usr/bin/curl -fLsS --retry 3 -H 'Authorization: Bearer QQ==' \
     "https://ghcr.io/v2/homebrew/core/$repo/blobs/sha256:$hash" -o "$name.tgz"
   printf '%s  %s\n' "$hash" "$name.tgz" | shasum -a 256 -c -
-  tar -tzf "$name.tgz" | grep "^$name/$ver/" >/dev/null
-  sudo tar -xzf "$name.tgz" -C /usr/local/Cellar
-  if [[ -e /usr/local/opt/$name && ! -L /usr/local/opt/$name ]]; then
-    echo "Refusing to replace a non-symlink: /usr/local/opt/$name" >&2; exit 1
-  fi
-  sudo ln -sfn "/usr/local/Cellar/$name/$ver" "/usr/local/opt/$name"
+  /usr/bin/tar -tzf "$name.tgz" | grep "^$name/$ver/" >/dev/null
+  sudo /usr/bin/tar -xzf "$name.tgz" -C /usr/local/Cellar
 done < bottles.tsv
+# Only dpkg's hardcoded GNU tar executable needs an opt symlink. Never
+# redirect shared OpenSSL/gettext/xz opt paths used by runner curl/git/python.
+if [[ -e /usr/local/opt/gnu-tar && ! -L /usr/local/opt/gnu-tar ]]; then exit 1; fi
+sudo ln -sfn /usr/local/Cellar/gnu-tar/1.35 /usr/local/opt/gnu-tar
 sudo "$PYTHON" - <<'PY'
 from pathlib import Path
 import subprocess as s
+versions=dict(line.split()[:2] for line in Path('bottles.tsv').read_text().splitlines())
 files='''xz/5.8.1/lib/liblzma.5.dylib
 gettext/0.26/lib/libintl.8.dylib
 libmd/1.1.0/lib/libmd.0.dylib
@@ -42,7 +43,10 @@ xz/5.8.1/bin/xz
 ldid/2.1.5_1/bin/ldid
 dpkg/1.22.21/libexec/bin/dpkg-deb'''.splitlines()
 def relocate(x):
- return x.replace('@@HOMEBREW_PREFIX@@','/usr/local').replace('@@HOMEBREW_CELLAR@@','/usr/local/Cellar')
+ x=x.replace('@@HOMEBREW_PREFIX@@','/usr/local').replace('@@HOMEBREW_CELLAR@@','/usr/local/Cellar')
+ for name,version in versions.items():
+  x=x.replace('/usr/local/opt/'+name+'/', '/usr/local/Cellar/'+name+'/'+version+'/')
+ return x
 for rel in files:
  p=str(Path('/usr/local/Cellar')/rel)
  deps=s.check_output(['/usr/bin/otool','-L',p],text=True).splitlines()[1:]
@@ -53,8 +57,7 @@ for rel in files:
    assert Path(new).exists(),new
    s.run(['/usr/bin/install_name_tool','-change',old,new,p],check=True)
  if p.endswith('.dylib'):
-  ids=s.check_output(['/usr/bin/otool','-D',p],text=True).splitlines()[1:]
-  for old in ids:
+  for old in s.check_output(['/usr/bin/otool','-D',p],text=True).splitlines()[1:]:
    if relocate(old)!=old:s.run(['/usr/bin/install_name_tool','-id',relocate(old),p],check=True)
  s.run(['/usr/bin/codesign','--force','--sign','-','--timestamp=none',p],check=True)
  assert '@@HOMEBREW_' not in s.check_output(['/usr/bin/otool','-L',p],text=True),p
