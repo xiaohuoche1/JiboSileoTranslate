@@ -31,6 +31,12 @@ endif
 include $(THEOS_MAKE_PATH)/tweak.mk
 include $(THEOS_MAKE_PATH)/bundle.mk
 
-# Seal the complete resource-bearing bundle, not only its Mach-O executable.
+# Theos FINALPACKAGE converts XML plists in internal-package, AFTER after-stage.
+# Convert first, then seal; the later conversion skips these binary plists.
+# Relocating the already sealed directory does not change signed bytes.
 after-stage::
-	@if command -v xcrun >/dev/null 2>&1; then /usr/bin/codesign --force --sign - --timestamp=none --identifier com.jiboteng.sileotranslate.prefs "$(THEOS_STAGING_DIR)/Library/PreferenceBundles/JBSTPrefs.bundle"; fi
+	@if command -v xcrun >/dev/null 2>&1; then \
+		"$(THEOS_BIN_PATH)/convert_xml_plist.sh" -D "$(THEOS_STAGING_DIR)" && \
+		/usr/bin/codesign --force --sign - --timestamp=none --identifier com.jiboteng.sileotranslate.prefs "$(THEOS_STAGING_DIR)/Library/PreferenceBundles/JBSTPrefs.bundle" && \
+		/usr/bin/codesign --verify --strict --all-architectures --verbose=2 "$(THEOS_STAGING_DIR)/Library/PreferenceBundles/JBSTPrefs.bundle"; \
+	fi
