@@ -24,6 +24,11 @@ jobs:
           set -euo pipefail
           mkdir -p dist
           python3 Tests/test_contract.py | tee dist/contract-tests.json
+          python3 Tests/test_beta2.py | tee dist/beta2-contract-tests.json
+          xcrun clang -fobjc-arc -Wall -Wextra -Werror -DJBS_SETTINGS_TESTING -framework Foundation -framework CoreFoundation Tests/test_settings.m Sources/JBSSettings.m -o /tmp/test-settings
+          /tmp/test-settings | tee dist/settings-tests.json
+          xcrun clang -fobjc-arc -fsanitize=undefined -fno-sanitize-recover=all -DJBS_SETTINGS_TESTING -framework Foundation -framework CoreFoundation Tests/test_settings.m Sources/JBSSettings.m -o /tmp/test-settings-u
+          /tmp/test-settings-u | tee dist/settings-ubsan.json
           clang -std=c11 -Wall -Wextra -Werror Tests/test_platform.c -o /tmp/test-platform
           /tmp/test-platform | tee dist/platform-tests.json
           clang -std=c11 -fsanitize=undefined -fno-sanitize-recover=all Tests/test_platform.c -o /tmp/test-platform-u
@@ -68,7 +73,7 @@ jobs:
       - name: Source and honest status
         run: |
           set -euo pipefail
-          git archive --format=zip HEAD > dist/JiboSileoTranslate_0.1.0-beta1_source.zip
+          git archive --format=zip HEAD > dist/JiboSileoTranslate_0.1.0-beta2_source.zip
           cp README.md RESEARCH.md dist/
           git rev-parse HEAD > dist/SOURCE_COMMIT
           printf '%s\n' 'Experimental. No installation/injection or on-device UI test performed. iOS 15.0-17.3.1 / all models is a target, NOT validated compatibility. Requires a jailbreak/runtime capable of loading this tweak in Sileo.' > dist/STATUS.txt
