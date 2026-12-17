@@ -5,8 +5,11 @@ from pathlib import Path
 scheme=sys.argv[1]
 assert scheme in ('rootless','roothide')
 def run(*args):
- r=subprocess.run(list(map(str,args)),check=True,text=True,capture_output=True)
- print('$',' '.join(map(str,args))); print(r.stdout+r.stderr,end=''); return r.stdout
+ print('$',' '.join(map(str,args)),flush=True)
+ r=subprocess.run(list(map(str,args)),text=True,capture_output=True)
+ print(r.stdout+r.stderr,end='',flush=True)
+ r.check_returncode()
+ return r.stdout
 def verify_bundle(root):
  bundle=root/'Library/PreferenceBundles/JBSTPrefs.bundle'
  exe=bundle/'JBSTPrefs'
