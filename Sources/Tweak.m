@@ -92,10 +92,8 @@ static NSHashTable *JBSStates;
     BOOL providersChanged=self.settingsProviders!=providers;
     if (!coreChanged && !providersChanged) { if (enabled) [self attach]; return; }
     self.settingsProviders=providers;
-    if (!coreChanged) {
-        [self.reader cancelForProviderChange];
-        return;
-    }
+    // Any provider change invalidates old readers, consent alerts and retries.
+    // The durable token also catches a coalesced provider OFF/ON round trip.
     self.settingsEnabled=enabled; self.disableToken=token;
     ++self.settingsGeneration;
     UIButton *button=self.button; self.button=nil;
@@ -141,13 +139,16 @@ static NSHashTable *JBSStates;
     }
     self.attaching=NO;
 }
-- (void)openReader:(NSString *)text {
+- (void)openReader:(NSString *)text providers:(JBSTranslationProviderMask)allowed controlToken:(NSString *)token {
     JBSSettingsReload();
     [self settingsChanged];
     if (!JBSSettingsEnabled()) { [self settingsChanged]; return; }
     UIViewController *vc=self.controller;
     if (!vc.view.window || vc.presentedViewController) return;
-    JBSReaderController *reader=[[JBSReaderController alloc] initWithText:text];
+    if (allowed!=JBSSettingsTranslationProviders() || ![token isEqualToString:JBSSettingsDisableToken()]) return;
+    id granted=[NSUserDefaults.standardUserDefaults objectForKey:JBSConsentKey];
+    if (!allowed || ![granted isKindOfClass:NSNumber.class] || [granted unsignedIntegerValue]!=allowed) return;
+    JBSReaderController *reader=[[JBSReaderController alloc] initWithText:text providers:allowed controlToken:token];
     UINavigationController *nav=[[UINavigationController alloc] initWithRootViewController:reader];
     self.reader=reader; self.ownedModal=nav;
     nav.modalPresentationStyle=UIModalPresentationPageSheet;
@@ -169,9 +170,10 @@ static NSHashTable *JBSStates;
     if (!text.length) { [self showMessage:@"未找到当前详情页的原生正文。请等页面加载完成再点；图片文字、视频和外部网页暂不支持。" ]; return; }
     if ([text lengthOfBytesUsingEncoding:NSUTF8StringEncoding]>10000) { [self showMessage:@"当前正文超过 10000 字节。首版暂不支持超长页面，未发送文字。" ]; return; }
     NSUInteger providerMask=JBSSettingsTranslationProviders();
+    NSString *operationToken=[JBSSettingsDisableToken() copy];
     if (!providerMask) { [self showMessage:@"请先在设置中至少开启一个翻译服务；当前未发送任何文字。" ]; return; }
     id granted=[NSUserDefaults.standardUserDefaults objectForKey:JBSConsentKey];
-    if ([granted respondsToSelector:@selector(unsignedIntegerValue)] && [granted unsignedIntegerValue]==providerMask) { [self openReader:text]; return; }
+    if ([granted respondsToSelector:@selector(unsignedIntegerValue)] && [granted unsignedIntegerValue]==providerMask) { [self openReader:text providers:providerMask controlToken:operationToken]; return; }
     NSString *providers=JBSProviderSummary();
     NSString *consentMessage=[NSString stringWithFormat:@"当前启用服务：%@\n\n详情/更新日志正文及你的 IP 地址只会发送至实际被尝试的第三方服务。前一个服务失败时才会按顺序尝试下一个；服务方可能保存或复用提交文本，请勿发送敏感内容。\n\n不会读取账号、购买凭据或其他页面；仅翻译原生正文，不含图片。长按“译”可撤回所有服务的联网同意。",providers];
     UIAlertController *alert=[UIAlertController alertControllerWithTitle:@"允许联网翻译？" message:consentMessage preferredStyle:UIAlertControllerStyleAlert];
@@ -182,14 +184,14 @@ static NSHashTable *JBSStates;
         (void)action;
         JBSSettingsReload();
         [weakSelf settingsChanged];
-        if (!JBSSettingsEnabled() || weakSelf.settingsGeneration!=generation || JBSSettingsTranslationProviders()!=providerMask) return;
+        if (!JBSSettingsEnabled() || weakSelf.settingsGeneration!=generation || JBSSettingsTranslationProviders()!=providerMask || ![operationToken isEqualToString:JBSSettingsDisableToken()]) return;
         [NSUserDefaults.standardUserDefaults setObject:@(providerMask) forKey:JBSConsentKey];
         // Present after the consent sheet's dismissal transition. Disabling or
         // toggling off/on invalidates this pending operation permanently.
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.4*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
             JBSSettingsReload();
             [weakSelf settingsChanged];
-            if (weakSelf.settingsGeneration==generation && JBSSettingsTranslationProviders()==providerMask) [weakSelf openReader:text];
+            if (weakSelf.settingsGeneration==generation && JBSSettingsTranslationProviders()==providerMask && [operationToken isEqualToString:JBSSettingsDisableToken()]) [weakSelf openReader:text providers:providerMask controlToken:operationToken];
         });
     }]];
     self.ownedModal=alert;
