@@ -51,6 +51,10 @@
     ]];
     [self start];
 }
+- (void)cancelForProviderChange {
+    if (!self.busy || self.disabled) return;
+    [self.translator cancel];
+}
 - (void)disableTranslation {
     self.disabled=YES;
     [self.translator cancel];
@@ -62,7 +66,7 @@
     if (self.disabled || !JBSSettingsEnabled() || ![self.disableToken isEqualToString:JBSSettingsDisableToken()]) { [self disableTranslation]; return; }
     if (self.busy) { [self.translator cancel]; return; }
     self.busy=YES; self.retryButton.title=@"取消";
-    self.statusLabel.text=@"正在分段翻译… MyMemory · 英文 → 简体中文";
+    self.statusLabel.text=@"正在分段翻译… 按设置中的服务顺序自动回退";
     if (self.mode.selectedSegmentIndex==0) self.textView.text=@"翻译中，可随时切换查看原文。";
     __weak typeof(self) weakSelf=self;
     [self.translator translateText:self.original completion:^(NSString *text,NSError *error) {
@@ -72,7 +76,7 @@
         s.busy=NO; s.retryButton.title=@"重试";
         if (text) {
             s.translated=text;
-            s.statusLabel.text=@"MyMemory 机器翻译 · 仅供参考，系统版本及兼容说明请核对原文";
+            s.statusLabel.text=@"机器翻译完成 · 已启用服务按顺序尝试 · 仅供参考，系统版本及兼容说明请核对原文";
         } else {
             BOOL cancelled=[error.domain isEqualToString:NSURLErrorDomain] && error.code==NSURLErrorCancelled;
             s.statusLabel.text=cancelled ? @"已取消 · 原文未修改" : (error.localizedDescription ?: @"翻译失败，请重试");
