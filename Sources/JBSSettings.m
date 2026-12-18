@@ -1,14 +1,14 @@
 #import "JBSSettings.h"
 CFStringRef const JBSSettingsDarwinNotification=CFSTR("com.jiboteng.sileotranslate.settings.changed");
+static const JBSTranslationProviderMask JBSAllTranslationProviders = JBSTranslationProviderMyMemory | JBSTranslationProviderGoogle | JBSTranslationProviderLibreTranslateAstian | JBSTranslationProviderLibreTranslateDE;
 static BOOL JBSSettingsCached=YES;
+static JBSTranslationProviderMask JBSProvidersCached=JBSAllTranslationProviders;
 static BOOL JBSSettingsLoaded=NO;
 static NSString *JBSSettingsToken=@"";
 static NSString *JBSSettingsPath(void) {
 #ifdef JBS_SETTINGS_TESTING
     return [NSProcessInfo.processInfo.environment[@"JBS_SETTINGS_TEST_PATH"] stringByStandardizingPath];
 #else
-    // Separate from Sileo's consent defaults. Resolve mobile's real home on both
-    // rootless and RootHide instead of embedding a randomized jailbreak root.
     NSString *home=NSHomeDirectoryForUser(@"mobile");
     return home.length ? [home stringByAppendingPathComponent:@"Library/Preferences/com.jiboteng.sileotranslate.controls.plist"] : nil;
 #endif
@@ -26,14 +26,29 @@ static NSDictionary *JBSSettingsRead(BOOL *valid) {
     *valid=[value isKindOfClass:NSDictionary.class];
     return *valid ? value : nil;
 }
-static BOOL JBSSettingsDecode(NSDictionary *dict,BOOL valid) {
-    if (!valid) return NO; // Unreadable/corrupt preferences fail closed.
-    id value=dict[@"Enabled"];
-    return !value ? YES : ([value isKindOfClass:NSNumber.class] && [value boolValue]);
+static BOOL JBSSettingsDecode(NSDictionary *dict,NSString *key,BOOL defaultValue,BOOL *valid) {
+    if (!valid) return NO;
+    id value=dict[key];
+    if (!value) return defaultValue;
+    if (![value isKindOfClass:NSNumber.class]) { *valid=NO; return NO; }
+    return [value boolValue];
+}
+static JBSTranslationProviderMask JBSSettingsDecodeProviders(NSDictionary *dict,BOOL valid) {
+    if (!valid) return 0;
+    BOOL ok=YES;
+    JBSTranslationProviderMask mask=0;
+    if (JBSSettingsDecode(dict,@"ProviderMyMemory",YES,&ok)) mask|=JBSTranslationProviderMyMemory;
+    if (JBSSettingsDecode(dict,@"ProviderGoogle",YES,&ok)) mask|=JBSTranslationProviderGoogle;
+    if (JBSSettingsDecode(dict,@"ProviderLibreTranslateAstian",YES,&ok)) mask|=JBSTranslationProviderLibreTranslateAstian;
+    if (JBSSettingsDecode(dict,@"ProviderLibreTranslateDE",YES,&ok)) mask|=JBSTranslationProviderLibreTranslateDE;
+    return ok ? mask : 0;
 }
 void JBSSettingsReload(void) {
     BOOL valid=NO; NSDictionary *dict=JBSSettingsRead(&valid);
-    JBSSettingsCached=JBSSettingsDecode(dict,valid); JBSSettingsLoaded=YES;
+    BOOL boolValid=valid;
+    JBSSettingsCached=JBSSettingsDecode(dict,@"Enabled",YES,&boolValid);
+    JBSProvidersCached=JBSSettingsDecodeProviders(dict,valid && boolValid);
+    JBSSettingsLoaded=YES;
     id token=dict[@"DisableToken"];
     JBSSettingsToken=valid && (!token || [token isKindOfClass:NSString.class]) ? [token copy] ?: @"" : @"invalid";
     if (token && ![token isKindOfClass:NSString.class]) JBSSettingsCached=NO;
@@ -46,16 +61,45 @@ NSString *JBSSettingsDisableToken(void) {
     if (!JBSSettingsLoaded) JBSSettingsReload();
     return JBSSettingsToken;
 }
+JBSTranslationProviderMask JBSSettingsTranslationProviders(void) {
+    if (!JBSSettingsLoaded) JBSSettingsReload();
+    return JBSProvidersCached;
+}
+static BOOL JBSSettingsWrite(NSDictionary *dict) {
+    NSString *path=JBSSettingsPath();
+    NSData *data=[NSPropertyListSerialization dataWithPropertyList:dict format:NSPropertyListBinaryFormat_v1_0 options:0 error:NULL];
+    return path.length && data && [data writeToFile:path options:NSDataWritingAtomic error:NULL];
+}
+static NSString *JBSProviderKey(JBSTranslationProviderMask provider) {
+    switch (provider) {
+        case JBSTranslationProviderMyMemory: return @"ProviderMyMemory";
+        case JBSTranslationProviderGoogle: return @"ProviderGoogle";
+        case JBSTranslationProviderLibreTranslateAstian: return @"ProviderLibreTranslateAstian";
+        case JBSTranslationProviderLibreTranslateDE: return @"ProviderLibreTranslateDE";
+        default: return nil;
+    }
+}
 BOOL JBSSettingsSetEnabled(BOOL enabled) {
     BOOL valid=NO; NSDictionary *dict=JBSSettingsRead(&valid);
-    NSString *path=JBSSettingsPath();
-    if (!valid || !path.length) { JBSSettingsReload(); return NO; }
+    if (!valid || !JBSSettingsPath().length) { JBSSettingsReload(); return NO; }
     NSMutableDictionary *next=[dict mutableCopy]; next[@"Enabled"]=@(enabled);
     if (!enabled) next[@"DisableToken"]=NSUUID.UUID.UUIDString;
-    NSData *data=[NSPropertyListSerialization dataWithPropertyList:next format:NSPropertyListBinaryFormat_v1_0 options:0 error:NULL];
-    if (!data || ![data writeToFile:path options:NSDataWritingAtomic error:NULL]) { JBSSettingsReload(); return NO; }
+    if (!JBSSettingsWrite(next)) { JBSSettingsReload(); return NO; }
     JBSSettingsReload();
     if (JBSSettingsCached!=enabled) return NO;
+    CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),JBSSettingsDarwinNotification,NULL,NULL,YES);
+    return YES;
+}
+BOOL JBSSettingsSetTranslationProviderEnabled(JBSTranslationProviderMask provider,BOOL enabled) {
+    NSString *key=JBSProviderKey(provider);
+    if (!key) return NO;
+    BOOL valid=NO; NSDictionary *dict=JBSSettingsRead(&valid);
+    if (!valid || !JBSSettingsPath().length) { JBSSettingsReload(); return NO; }
+    NSMutableDictionary *next=[dict mutableCopy]; next[key]=@(enabled);
+    if (!JBSSettingsWrite(next)) { JBSSettingsReload(); return NO; }
+    JBSSettingsReload();
+    BOOL actual=(JBSProvidersCached & provider)!=0;
+    if (actual!=enabled) return NO;
     CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),JBSSettingsDarwinNotification,NULL,NULL,YES);
     return YES;
 }
