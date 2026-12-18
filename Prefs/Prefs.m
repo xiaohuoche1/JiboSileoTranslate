@@ -9,6 +9,14 @@
 @interface JBSTPrefsController : PSListController
 - (id)getEnabled:(PSSpecifier *)specifier;
 - (void)setEnabled:(id)value specifier:(PSSpecifier *)specifier;
+- (id)getMyMemory:(PSSpecifier *)specifier;
+- (void)setMyMemory:(id)value specifier:(PSSpecifier *)specifier;
+- (id)getGoogle:(PSSpecifier *)specifier;
+- (void)setGoogle:(id)value specifier:(PSSpecifier *)specifier;
+- (id)getLibreTranslateAstian:(PSSpecifier *)specifier;
+- (void)setLibreTranslateAstian:(id)value specifier:(PSSpecifier *)specifier;
+- (id)getLibreTranslateDE:(PSSpecifier *)specifier;
+- (void)setLibreTranslateDE:(id)value specifier:(PSSpecifier *)specifier;
 @end
 
 static UISwitch *JBSTFindSwitch(UIView *view) {
@@ -38,7 +46,7 @@ static UISwitch *JBSTFindSwitch(UIView *view) {
 - (NSArray *)specifiers {
     // Use the real inherited cache, which Preferences clears during reloads.
     // Do not redeclare a guessed ivar layout or keep an independent cache.
-    Ivar cache = class_getInstanceVariable(PSListController.class, "_specifiers");
+    Ivar cache = class_getInstanceVariable(PSListController.class, @"_specifiers");
     NSArray *rows = cache ? object_getIvar(self, cache) : nil;
     if (!rows) {
         rows = [self loadSpecifiersFromPlistName:@"Root" target:self];
@@ -99,6 +107,31 @@ static UISwitch *JBSTFindSwitch(UIView *view) {
                                             handler:nil]];
     [self presentViewController:alert animated:YES completion:nil];
 }
+
+- (void)showProviderWriteFailure:(NSString *)label {
+    NSString *text=[NSString stringWithFormat:@"无法保存“%@”设置，开关已恢复为当前已保存状态。请检查偏好设置文件写入权限后重试。",label];
+    if (self.presentedViewController) { UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification,text); return; }
+    UIAlertController *alert=[UIAlertController alertControllerWithTitle:@"设置未保存" message:text preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"好" style:UIAlertActionStyleDefault handler:nil]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+- (void)setProvider:(JBSTranslationProviderMask)provider value:(id)value specifier:(PSSpecifier *)specifier label:(NSString *)label {
+    if (![value respondsToSelector:@selector(boolValue)]) { JBSSettingsReload(); [self refreshEnabledSpecifier:specifier enabled:(JBSSettingsTranslationProviders() & provider)!=0]; [self showProviderWriteFailure:label]; return; }
+    BOOL requested=[value boolValue];
+    BOOL saved=JBSSettingsSetTranslationProviderEnabled(provider,requested);
+    JBSSettingsReload();
+    BOOL actual=(JBSSettingsTranslationProviders() & provider)!=0;
+    [self refreshEnabledSpecifier:specifier enabled:actual];
+    if (!saved || actual!=requested) [self showProviderWriteFailure:label];
+}
+- (id)getMyMemory:(PSSpecifier *)specifier { (void)specifier; return @((JBSSettingsTranslationProviders() & JBSTranslationProviderMyMemory)!=0); }
+- (void)setMyMemory:(id)value specifier:(PSSpecifier *)specifier { [self setProvider:JBSTranslationProviderMyMemory value:value specifier:specifier label:@"MyMemory"]; }
+- (id)getGoogle:(PSSpecifier *)specifier { (void)specifier; return @((JBSSettingsTranslationProviders() & JBSTranslationProviderGoogle)!=0); }
+- (void)setGoogle:(id)value specifier:(PSSpecifier *)specifier { [self setProvider:JBSTranslationProviderGoogle value:value specifier:specifier label:@"Google Translate"]; }
+- (id)getLibreTranslateAstian:(PSSpecifier *)specifier { (void)specifier; return @((JBSSettingsTranslationProviders() & JBSTranslationProviderLibreTranslateAstian)!=0); }
+- (void)setLibreTranslateAstian:(id)value specifier:(PSSpecifier *)specifier { [self setProvider:JBSTranslationProviderLibreTranslateAstian value:value specifier:specifier label:@"LibreTranslate（astian）"]; }
+- (id)getLibreTranslateDE:(PSSpecifier *)specifier { (void)specifier; return @((JBSSettingsTranslationProviders() & JBSTranslationProviderLibreTranslateDE)!=0); }
+- (void)setLibreTranslateDE:(id)value specifier:(PSSpecifier *)specifier { [self setProvider:JBSTranslationProviderLibreTranslateDE value:value specifier:specifier label:@"LibreTranslate（德国实例）"]; }
 
 - (void)setEnabled:(id)value specifier:(PSSpecifier *)specifier {
     // No -[super setPreferenceValue:specifier:], defaults domain, or independent
