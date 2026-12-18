@@ -1,47 +1,45 @@
-# 季伯 sileo 翻译 · 0.1.0-beta2
+# 季伯 sileo 翻译 · 0.1.0-beta3
 
-**实验版本；没有在目标设备安装、注入或实测。iOS 15.0–17.3.1 / 全系列机型是适配目标，不是已验证兼容性声明。**
+实验版本：beta3 增加多个可切换翻译服务及失败自动回退。尚未在目标设备安装、注入或实测；iOS 15.0–17.3.1 / 全系列机型是适配目标，不是已验证兼容性声明。
 
-## beta2 新增
-- 系统「设置 → 季伯 sileo 翻译」增加「启用翻译」总开关，未保存过偏好时默认开启；损坏或无法读取的偏好会安全关闭。开关采用原子文件写入，两进程共用同一实现，失败会恢复实际状态并提示。
-- 关闭后移除本插件的「译」按钮、取消当前请求并关闭本插件的阅读/授权面板，不动价格/安装按钮或其他弹窗；重新开启不会自动翻译。通过 Darwin 通知和 Sileo 回到前台时重读同步，若未生效请完全退出重开 Sileo。
-- 默认开启不代表默认联网授权；MyMemory 首次同意、长按撤回、免费额度与接口全部保持不变。**这版没有切换国内接口，也不承诺无需代理即可连接。**关闭总开关不会清除已有隐私同意。
-- 替换设置入口和面板图标为新绘制的青绿购物袋翻译图标；29/58/87px 同源；使用独立文件名降低旧图缓存干扰。
-- 依赖 PreferenceLoader。偏好保存在 mobile 用户的 `Library/Preferences/com.jiboteng.sileotranslate.controls.plist`，不覆盖 Sileo 的账号、购买或授权数据。卸载不会主动清除此文件。
+## 设置中的翻译服务
+在「设置 → 季伯 sileo 翻译」中可以分别开启或关闭：
+
+1. MyMemory
+2. Google Translate 公共接口
+3. LibreTranslate astian 公共实例
+4. LibreTranslate 德国公共实例
+
+正文按以上固定顺序尝试已开启服务。当前服务遇到限流、额度耗尽、超时、网络错误或响应异常时，才尝试下一个；同一次阅读任务中已经失败的服务会暂时跳过。关闭全部服务时不会发起网络请求。
+
+这些都是无 API 密钥的公共接口，不保证长期可用，可能受到网络环境、服务端额度、限流、接口变更或服务停止影响。设置页可以逐个关闭不稳定的实例。
 
 ## 阅读行为
-- 在 Sileo 原生插件详情页的价格/获取按钮左侧插入 40pt「译」按钮；不替换价格按钮、不发送购买/安装操作。
-- 点击后读取当前“详情”或“更新日志”标签已加载的原生正文，打开独立的中文阅读面板。面板中可切换中文/原文、选择复制文字、取消请求、手动重试，关闭即回原页面。**不是在原排版中直接替换每个英文控件。**
-- 页面总正文最多 10000 UTF-8 字节；每段最多 450 UTF-8 字节，顺序翻译，不自动截断超长正文。
-- 暂不支持图片内文字、视频、外部网页、WKWebView 内容或尚未加载的正文。切换更新日志后要重新点「译」。不是整个 Sileo 汉化工具。
-- 不处理购买凭据、账号和其他页面；不钩安装、购买或支付方法。
+- 在 Sileo 原生详情页价格/获取按钮左侧插入 40pt「译」按钮。
+- 点击后读取当前已加载的原生详情或更新日志，打开独立中文阅读面板。
+- 面板可切换中文/原文、复制文字、取消和重试；不会改动购买、安装、账号或支付。
+- 正文最多 10000 UTF-8 字节，每段最多 450 UTF-8 字节；不支持图片文字、视频、外部网页或尚未加载的正文。
+- 翻译结果是机器翻译，系统版本和兼容说明必须核对原文。
 
-## 联网和隐私
-使用第三方 MyMemory：`https://api.mymemory.translated.net/get`，英文→简体中文。首次翻译明确询问；不同意不发送文字，之后每次点击才发起。**正文文本和 IP 地址会发送给该服务，服务方可能保存/复用提交文本。请勿发送任何敏感内容。**长按「译」撤回同意；此操作不能删除服务方已有数据。
+## 隐私
+首次使用会明确询问联网同意。实际被尝试的第三方服务会收到当前正文和你的 IP 地址，服务方可能保存或复用文本，请勿发送敏感内容。旧 beta2 的 MyMemory 同意不会自动扩展到 beta3 新服务；长按「译」可撤回 beta3 的所有服务同意，下次重新询问。设置页不联网，不读取 Sileo 账号、购买凭据或付款数据。
 
-免费接口有按 IP 等计算的额度与可用性限制，无密钥、不保证稳定，也不绕过配额。错误/限额会原样转成提示，不伪装成已成功。使用临时 NSURLSession、系统 TLS 验证、不携带 Sileo cookie、拒绝跨域和非 HTTPS 重定向；不写入正文/译文磁盘缓存。缓存仅存在于当前阅读面板内存。不会自动调用 Apple 翻译、读取剪贴板或启动付费 API。
+插件使用临时 NSURLSession、系统 TLS 验证、不携带 Sileo Cookie，只允许固定 HTTPS 主机的重定向；正文和译文不写入磁盘，缓存只存在当前阅读面板内存。
 
-## 目标与安装
-- 最低编译目标 iOS 15.0；运行保护上限 iOS 17.3.1。Apple 编译器分别生成真实 arm64 和 arm64e，再由 Theos 合并。
-- 无根：`JiboSileoTranslate_0.1.0-beta2_rootless.deb`，包架构 iphoneos-arm64，路径 `/var/jb/Library/MobileSubstrate/DynamicLibraries/`。
-- 隐根：`JiboSileoTranslate_0.1.0-beta2_roothide.deb`，包架构 iphoneos-arm64e，RootHide Theos 生成和链接 libroothide，不硬编码当前 .jbroot 名称。
-- **仅能在已有兼容越狱/插件加载环境中使用。系统在范围内不代表该机型一定能越狱；TrollStore 单独存在也不等于能加载此 DEB。**不提供对 iOS 17.3.1 / 新机型越狱能力的承诺。没有 rootful 包。
-- 目标 Bundle ID：`org.coolstar.SileoStore`。已静态核对本机 Sileo 2.5.1-15（iOS16.5）的类名/资源连接；不同 Sileo 分支/版本/魔改包需实测。如果找不到原生页面/按钮/正文，安全地不显示按钮或提示未找到，不猜测坐标。
-- 选与你现有环境匹配的**一个** DEB，用包管理器安装，再完全关闭并重开 Sileo（不要由助手自动安装）。若无效果先确认 Sileo 是否允许加载插件。有冲突/闪退，使用其他包管理器或安全模式卸载 `com.jiboteng.sileotranslate`。不删除 Sileo 原数据。
+## 安装目标
+- 无根包：`JiboSileoTranslate_0.1.0-beta3_rootless.deb`，架构 iphoneos-arm64。
+- RootHide 包：`JiboSileoTranslate_0.1.0-beta3_roothide.deb`，架构 iphoneos-arm64e。
+- 目标 Bundle ID：`org.coolstar.SileoStore`；依赖 PreferenceLoader 和可加载 tweak 的越狱环境。
+- 两个包只能按现有环境选择一个。安装后请完全退出并重新打开 Sileo。
+- 若无效果，请先确认插件加载器和 Sileo 版本；不同 Sileo 分支需实测。
+- 如遇冲突或闪退，进入安全模式卸载 `com.jiboteng.sileotranslate`。本项目不提供越狱能力，也没有 rootful 包。
 
-## GitHub Actions
+## 构建与验证
 公开仓库：<https://github.com/xiaohuoche1/JiboSileoTranslate>
-
-工作流 `build.yml` 用 `workflow_dispatch` 手动触发，macos-15，系统 Apple SDK，固定 RootHide Theos `8405d3154af9c452195823f3a486181af04819f2` 及子模块。
 
 ```sh
 make clean package THEOS_PACKAGE_SCHEME=rootless THEOS_PACKAGE_DEBUG=0
 make clean package THEOS_PACKAGE_SCHEME=roothide THEOS_PACKAGE_DEBUG=0
 ```
 
-构建前运行真实 macOS Foundation 离线测试（Unicode 无损分段、响应解析、内存缓存、主线程一次回调、取消/替换请求），以及版本边界、UBSan 和源码隐私契约。测试用 NSURLProtocol 本地响应，不在 CI 发送详情文字。构建后 Apple codesign 严格验签两架构、检查部署版本/路径/权限和重包字节不变，输出 DEB/源码/日志/SHA256。
-
-**编译/验签/离线测试不证明真机按钮布局、Swift 可访问性文本和网络在所有环境都可用。**暂未做设备矩阵、横竖屏/窄屏/动态字体和不同仓库详情/真实更新日志验证。机器翻译可能误译系统版本、警告或兼容性，必须核对原文。
-
-## 首次源码提交传输
-由于本地 shell 没有 GitHub token，首次通过 GitHub 工具上传校验和保护的压缩源码。Actions 校验 SHA256 后将其展开为可审查的正常源码提交，随后构建该提交；不执行传输包内脚本。后续直接使用正常源码。不会把本机 App 二进制、截图、密钥、cookies 或运行时信息上传到公开仓库。
+GitHub Actions 使用 macos-15-intel、Apple SDK 和固定 RootHide Theos。构建前执行 Python 静态契约、Foundation 离线设置测试、Unicode 分段/响应解析/回退/取消测试及 UBSan；构建后执行 Apple strict 签名、双架构、部署版本、设置资源、路径和重包字节校验。离线测试不等于真机 UI、不同 Sileo 版本或实际网络可用性证明。
