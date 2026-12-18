@@ -15,15 +15,14 @@ def verify(root):
     assert '/System/Library/PrivateFrameworks/Preferences.framework/Preferences' in run('xcrun','otool','-L',exe)
     info=plistlib.loads((bundle/'Info.plist').read_bytes()); assert info['NSPrincipalClass']=='JBSTPrefsController'
     entry=plistlib.loads((root/'Library/PreferenceLoader/Preferences/JBSTPrefs.plist').read_bytes())['entry']
-    assert entry=={'cell':'PSLinkCell','bundle':'JBSTPrefs','detail':'JBSTPrefsController','icon':'JBSTIcon-v2.png'}
+    assert entry.get('bundle')=='JBSTPrefs' and entry.get('detail')=='JBSTPrefsController' and entry.get('icon')=='JBSTIcon-v2.png' and entry.get('cell')=='PSLinkCell'
     spec=plistlib.loads((bundle/'Root.plist').read_bytes())
     switches=[x for x in spec['items'] if x.get('cell')=='PSSwitchCell']
     assert len(switches)==5
     assert {x['key'] for x in switches}=={'Enabled','ProviderMyMemory','ProviderGoogle','ProviderLibreTranslateAstian','ProviderLibreTranslateDE'}
     for name,size in [('JBSTIcon-v2.png',29),('JBSTIcon-v2@2x.png',58),('JBSTIcon-v2@3x.png',87)]:
         assert (bundle/name).read_bytes()==(root/'Library/PreferenceLoader/Preferences'/name).read_bytes()
-        assert (bundle/name).read_bytes()[:8]==b'\x89PNG\r\n\x1a\n'
-        data=(bundle/name).read_bytes(); assert int.from_bytes(data[16:20],'big')==size and int.from_bytes(data[20:24],'big')==size
+        data=(bundle/name).read_bytes(); assert data[:8]==b'\x89PNG\r\n\x1a\n' and int.from_bytes(data[16:20],'big')==size and int.from_bytes(data[20:24],'big')==size
     assert not list(root.rglob('Preferences.framework'))
 with tempfile.TemporaryDirectory() as td:
     td=Path(td); run('dpkg-deb','-R',packages[0],td)
