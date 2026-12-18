@@ -30,11 +30,83 @@
         </dict>
         <dict>
             <key>cell</key>
+            <string>PSGroupCell</string>
+            <key>label</key>
+            <string>翻译服务（按顺序回退）</string>
+            <key>footerText</key>
+            <string>当前正文翻译失败时，会按下面固定顺序尝试下一个已开启服务：MyMemory → Google Translate → LibreTranslate 公共实例。关闭全部服务后不会发起网络请求。公共接口可能随时限流、变更或不可用。</string>
+        </dict>
+        <dict>
+            <key>cell</key>
+            <string>PSSwitchCell</string>
+            <key>label</key>
+            <string>MyMemory</string>
+            <key>id</key>
+            <string>providerMyMemory</string>
+            <key>key</key>
+            <string>ProviderMyMemory</string>
+            <key>default</key>
+            <true/>
+            <key>get</key>
+            <string>getMyMemory:</string>
+            <key>set</key>
+            <string>setMyMemory:specifier:</string>
+        </dict>
+        <dict>
+            <key>cell</key>
+            <string>PSSwitchCell</string>
+            <key>label</key>
+            <string>Google Translate（公共接口）</string>
+            <key>id</key>
+            <string>providerGoogle</string>
+            <key>key</key>
+            <string>ProviderGoogle</string>
+            <key>default</key>
+            <true/>
+            <key>get</key>
+            <string>getGoogle:</string>
+            <key>set</key>
+            <string>setGoogle:specifier:</string>
+        </dict>
+        <dict>
+            <key>cell</key>
+            <string>PSSwitchCell</string>
+            <key>label</key>
+            <string>LibreTranslate（astian 公共实例）</string>
+            <key>id</key>
+            <string>providerLibreTranslateAstian</string>
+            <key>key</key>
+            <string>ProviderLibreTranslateAstian</string>
+            <key>default</key>
+            <true/>
+            <key>get</key>
+            <string>getLibreTranslateAstian:</string>
+            <key>set</key>
+            <string>setLibreTranslateAstian:specifier:</string>
+        </dict>
+        <dict>
+            <key>cell</key>
+            <string>PSSwitchCell</string>
+            <key>label</key>
+            <string>LibreTranslate（德国公共实例）</string>
+            <key>id</key>
+            <string>providerLibreTranslateDE</string>
+            <key>key</key>
+            <string>ProviderLibreTranslateDE</string>
+            <key>default</key>
+            <true/>
+            <key>get</key>
+            <string>getLibreTranslateDE:</string>
+            <key>set</key>
+            <string>setLibreTranslateDE:specifier:</string>
+        </dict>
+        <dict>
+            <key>cell</key>
             <string>PSStaticTextCell</string>
             <key>label</key>
             <string>版本</string>
             <key>default</key>
-            <string>0.1.0-beta2</string>
+            <string>0.1.0-beta3</string>
         </dict>
         <dict>
             <key>cell</key>
@@ -42,7 +114,7 @@
             <key>label</key>
             <string>隐私说明</string>
             <key>footerText</key>
-            <string>仅当你在 Sileo 内同意并发起翻译时，当前详情或更新日志中的正文及你的 IP 地址会发送至第三方 MyMemory（translated.net）。服务方可能保存或复用提交的文本，请勿发送敏感内容。关闭上方开关不等于撤回隐私同意。本设置页不联网，不读取账号、购买凭据，也不处理付款。</string>
+            <string>仅当你在 Sileo 内同意并发起翻译时，正文及你的 IP 地址会发送至实际被尝试的第三方服务：MyMemory、Google Translate 公共接口或 LibreTranslate 公共实例。只有前一个服务失败时才会尝试下一个；服务方可能保存或复用提交文本，请勿发送敏感内容。关闭服务开关不会撤回已给出的联网同意；长按 Sileo 内“译”按钮可撤回，下一次会重新询问。本设置页不联网，不读取账号、购买凭据，也不处理付款。</string>
         </dict>
         <dict>
             <key>cell</key>
