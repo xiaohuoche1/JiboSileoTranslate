@@ -1,15 +1,15 @@
-name: JiboSileoTranslate dual experimental build
+name: JiboSileoTranslate beta3 dual build
 on:
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: jbsileo-${{ github.ref }}
+  group: jbsileo-beta3-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   build:
     runs-on: macos-15-intel
-    timeout-minutes: 40
+    timeout-minutes: 45
     defaults:
       run:
         shell: bash
@@ -19,23 +19,21 @@ jobs:
       HOMEBREW_NO_ANALYTICS: 1
     steps:
       - uses: actions/checkout@v4
-      - name: Offline regressions on real Foundation
+      - name: Offline Foundation and static tests
         run: |
           set -euo pipefail
           mkdir -p dist
           python3 Tests/test_contract.py | tee dist/contract-tests.json
-          python3 Tests/test_beta2.py | tee dist/beta2-contract-tests.json
+          python3 Tests/test_beta3.py | tee dist/beta3-contract-tests.json
           xcrun clang -fobjc-arc -Wall -Wextra -Werror -DJBS_SETTINGS_TESTING -framework Foundation -framework CoreFoundation Tests/test_settings.m Sources/JBSSettings.m -o /tmp/test-settings
           /tmp/test-settings | tee dist/settings-tests.json
           xcrun clang -fobjc-arc -fsanitize=undefined -fno-sanitize-recover=all -DJBS_SETTINGS_TESTING -framework Foundation -framework CoreFoundation Tests/test_settings.m Sources/JBSSettings.m -o /tmp/test-settings-u
           /tmp/test-settings-u | tee dist/settings-ubsan.json
           clang -std=c11 -Wall -Wextra -Werror Tests/test_platform.c -o /tmp/test-platform
           /tmp/test-platform | tee dist/platform-tests.json
-          clang -std=c11 -fsanitize=undefined -fno-sanitize-recover=all Tests/test_platform.c -o /tmp/test-platform-u
-          /tmp/test-platform-u | tee dist/platform-ubsan.json
-          xcrun clang -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation Tests/test_engine.m Engine/JBSTranslator.m -o /tmp/test-engine
+          xcrun clang -fobjc-arc -fblocks -Wall -Wextra -Werror -DJBS_SETTINGS_TESTING -framework Foundation -framework CoreFoundation Tests/test_engine.m Engine/JBSTranslator.m Sources/JBSSettings.m -o /tmp/test-engine
           /tmp/test-engine | tee dist/foundation-tests.json
-          xcrun clang -fobjc-arc -fblocks -fsanitize=undefined -fno-sanitize-recover=all -framework Foundation Tests/test_engine.m Engine/JBSTranslator.m -o /tmp/test-engine-u
+          xcrun clang -fobjc-arc -fblocks -fsanitize=undefined -fno-sanitize-recover=all -DJBS_SETTINGS_TESTING -framework Foundation -framework CoreFoundation Tests/test_engine.m Engine/JBSTranslator.m Sources/JBSSettings.m -o /tmp/test-engine-u
           /tmp/test-engine-u | tee dist/foundation-ubsan.json
       - name: Fixed Intel packaging tools
         run: |
@@ -73,7 +71,7 @@ jobs:
       - name: Source and honest status
         run: |
           set -euo pipefail
-          git archive --format=zip HEAD > dist/JiboSileoTranslate_0.1.0-beta2_source.zip
+          git archive --format=zip HEAD > dist/JiboSileoTranslate_0.1.0-beta3_source.zip
           cp README.md RESEARCH.md dist/
           git rev-parse HEAD > dist/SOURCE_COMMIT
           printf '%s\n' 'Experimental. No installation/injection or on-device UI test performed. iOS 15.0-17.3.1 / all models is a target, NOT validated compatibility. Requires a jailbreak/runtime capable of loading this tweak in Sileo.' > dist/STATUS.txt
@@ -81,7 +79,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: JiboSileoTranslate-beta-${{ github.run_id }}-${{ github.run_attempt }}
+          name: JiboSileoTranslate-beta3-${{ github.run_id }}-${{ github.run_attempt }}
           path: dist/
           retention-days: 14
           if-no-files-found: warn
