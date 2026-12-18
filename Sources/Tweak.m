@@ -4,8 +4,17 @@
 #import "JBSReader.h"
 #import "JBSPlatform.h"
 #import "JBSSettings.h"
-static NSString *const JBSConsentKey=@"com.jiboteng.sileotranslate.consent.mymemory.v1";
+static NSString *const JBSConsentKey=@"com.jiboteng.sileotranslate.consent.providers.v1";
 static char JBSStateKey;
+static NSString *JBSProviderSummary(void) {
+    JBSTranslationProviderMask mask=JBSSettingsTranslationProviders();
+    NSMutableArray *names=[NSMutableArray array];
+    if (mask & JBSTranslationProviderMyMemory) [names addObject:@"MyMemory"];
+    if (mask & JBSTranslationProviderGoogle) [names addObject:@"Google Translate 公共接口"];
+    if (mask & JBSTranslationProviderLibreTranslateAstian) [names addObject:@"LibreTranslate astian 公共实例"];
+    if (mask & JBSTranslationProviderLibreTranslateDE) [names addObject:@"LibreTranslate 德国公共实例"];
+    return [names componentsJoinedByString:@"、"];
+}
 static BOOL JBSNamed(id object,NSString *name) {
     for (Class cls=[object class]; cls; cls=class_getSuperclass(cls)) {
         NSString *actual=NSStringFromClass(cls);
@@ -66,6 +75,7 @@ static void JBSCollect(UIView *view,BOOL body,NSMutableArray *blocks,NSUInteger 
 @property(nonatomic) NSUInteger settingsGeneration;
 @property(nonatomic) BOOL settingsEnabled;
 @property(nonatomic,copy) NSString *disableToken;
+@property(nonatomic) JBSTranslationProviderMask settingsProviders;
 @property(nonatomic,weak) UIViewController *ownedModal;
 @property(nonatomic,weak) JBSReaderController *reader;
 - (void)settingsChanged;
@@ -77,8 +87,15 @@ static NSHashTable *JBSStates;
 - (void)settingsChanged {
     BOOL enabled=JBSSettingsEnabled();
     NSString *token=JBSSettingsDisableToken();
-    BOOL changed=self.settingsEnabled!=enabled || ![self.disableToken isEqualToString:token];
-    if (!changed) { if (enabled) [self attach]; return; }
+    JBSTranslationProviderMask providers=JBSSettingsTranslationProviders();
+    BOOL coreChanged=self.settingsEnabled!=enabled || ![self.disableToken isEqualToString:token];
+    BOOL providersChanged=self.settingsProviders!=providers;
+    if (!coreChanged && !providersChanged) { if (enabled) [self attach]; return; }
+    self.settingsProviders=providers;
+    if (!coreChanged) {
+        [self.reader cancelForProviderChange];
+        return;
+    }
     self.settingsEnabled=enabled; self.disableToken=token;
     ++self.settingsGeneration;
     UIButton *button=self.button; self.button=nil;
@@ -151,8 +168,13 @@ static NSHashTable *JBSStates;
     if (!budget) { [self showMessage:@"页面结构过于复杂，未发送任何文字。请换一个较短的详情页。" ]; return; }
     if (!text.length) { [self showMessage:@"未找到当前详情页的原生正文。请等页面加载完成再点；图片文字、视频和外部网页暂不支持。" ]; return; }
     if ([text lengthOfBytesUsingEncoding:NSUTF8StringEncoding]>10000) { [self showMessage:@"当前正文超过 10000 字节。首版暂不支持超长页面，未发送文字。" ]; return; }
-    if ([NSUserDefaults.standardUserDefaults boolForKey:JBSConsentKey]) { [self openReader:text]; return; }
-    UIAlertController *alert=[UIAlertController alertControllerWithTitle:@"允许联网翻译？" message:@"当前详情/更新日志中的文字及你的 IP 地址会发送至第三方 MyMemory（translated.net），服务方可能保存或复用提交的文本。免费服务有额度限制。\n\n不会读取账号、购买凭据或其他页面；请勿发送敏感内容。仅翻译原生正文，不含图片。长按“译”可撤回本次授权。" preferredStyle:UIAlertControllerStyleAlert];
+    NSUInteger providerMask=JBSSettingsTranslationProviders();
+    if (!providerMask) { [self showMessage:@"请先在设置中至少开启一个翻译服务；当前未发送任何文字。" ]; return; }
+    id granted=[NSUserDefaults.standardUserDefaults objectForKey:JBSConsentKey];
+    if ([granted respondsToSelector:@selector(unsignedIntegerValue)] && [granted unsignedIntegerValue]==providerMask) { [self openReader:text]; return; }
+    NSString *providers=JBSProviderSummary();
+    NSString *consentMessage=[NSString stringWithFormat:@"当前启用服务：%@\n\n详情/更新日志正文及你的 IP 地址只会发送至实际被尝试的第三方服务。前一个服务失败时才会按顺序尝试下一个；服务方可能保存或复用提交文本，请勿发送敏感内容。\n\n不会读取账号、购买凭据或其他页面；仅翻译原生正文，不含图片。长按“译”可撤回所有服务的联网同意。",providers];
+    UIAlertController *alert=[UIAlertController alertControllerWithTitle:@"允许联网翻译？" message:consentMessage preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
     __weak typeof(self) weakSelf=self;
     NSUInteger generation=self.settingsGeneration;
@@ -160,14 +182,14 @@ static NSHashTable *JBSStates;
         (void)action;
         JBSSettingsReload();
         [weakSelf settingsChanged];
-        if (!JBSSettingsEnabled() || weakSelf.settingsGeneration!=generation) return;
-        [NSUserDefaults.standardUserDefaults setBool:YES forKey:JBSConsentKey];
+        if (!JBSSettingsEnabled() || weakSelf.settingsGeneration!=generation || JBSSettingsTranslationProviders()!=providerMask) return;
+        [NSUserDefaults.standardUserDefaults setObject:@(providerMask) forKey:JBSConsentKey];
         // Present after the consent sheet's dismissal transition. Disabling or
         // toggling off/on invalidates this pending operation permanently.
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.4*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
             JBSSettingsReload();
             [weakSelf settingsChanged];
-            if (weakSelf.settingsGeneration==generation) [weakSelf openReader:text];
+            if (weakSelf.settingsGeneration==generation && JBSSettingsTranslationProviders()==providerMask) [weakSelf openReader:text];
         });
     }]];
     self.ownedModal=alert;
@@ -176,7 +198,7 @@ static NSHashTable *JBSStates;
 - (void)options:(UILongPressGestureRecognizer *)gesture {
     if (gesture.state!=UIGestureRecognizerStateBegan) return;
     [NSUserDefaults.standardUserDefaults removeObjectForKey:JBSConsentKey];
-    [self showMessage:@"已撤回 MyMemory 联网同意，下次翻译会再次询问。\n\n季伯 sileo 翻译 0.1.0-beta2\n当前为原生正文中文阅读面板，不会改动购买或安装按钮。" ];
+    [self showMessage:@"已撤回所有翻译服务的联网同意，下次翻译会重新询问。\n\n季伯 sileo 翻译 0.1.0-beta3\n当前为原生正文中文阅读面板，不会改动购买或安装按钮。" ];
 }
 @end
 static void (*JBSOriginalLayout)(id,SEL);
@@ -186,7 +208,7 @@ static void JBSLayout(id object,SEL selector) {
     JBSSileoState *state=objc_getAssociatedObject(object,&JBSStateKey);
     if (!state) {
         state=[JBSSileoState new]; state.controller=object;
-        state.settingsEnabled=JBSSettingsEnabled(); state.disableToken=JBSSettingsDisableToken();
+        state.settingsEnabled=JBSSettingsEnabled(); state.settingsProviders=JBSSettingsTranslationProviders(); state.disableToken=JBSSettingsDisableToken();
         [JBSStates addObject:state];
         objc_setAssociatedObject(object,&JBSStateKey,state,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
