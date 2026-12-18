@@ -32,7 +32,7 @@ NSString *JBSParseResponse(NSData *data, NSInteger status, NSError **error) {
             id quota=json[@"quotaFinished"], responseStatus=json[@"responseStatus"], response=json[@"responseData"];
             if ([quota respondsToSelector:@selector(boolValue)] && [quota boolValue]) message=@"免费翻译额度已用尽，请稍后重试。";
             NSString *text=[response isKindOfClass:NSDictionary.class] ? response[@"translatedText"] : nil;
-            if ([responseStatus respondsToSelector:@selector(integerValue)] && [responseStatus integerValue]==200 && [text isKindOfClass:NSString.class] && text.length && text.length<=16000) return JBSDecode(text);
+            if ([responseStatus respondsToSelector:@selector(integerValue)] && [responseStatus integerValue]==200 && !([quota respondsToSelector:@selector(boolValue)] && [quota boolValue]) && [text isKindOfClass:NSString.class] && text.length && text.length<=16000) return JBSDecode(text);
         }
     }
     if (error) *error=JBSError(status,message); return nil;
@@ -43,7 +43,7 @@ NSString *JBSParseGoogleResponse(NSData *data, NSInteger status, NSError **error
         id json=[NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
         if ([json isKindOfClass:NSArray.class]) {
             NSMutableString *text=[NSMutableString string];
-            for (id group in (NSArray *)json) for (id segment in ([group isKindOfClass:NSArray.class] ? group : @[])) if ([segment isKindOfClass:NSArray.class] && [segment count] && [segment[0] isKindOfClass:NSString.class]) [text appendString:segment[0]];
+            for (id segment in (((NSArray *)json).count && [json[0] isKindOfClass:NSArray.class] ? json[0] : @[])) if ([segment isKindOfClass:NSArray.class] && [segment count] && [segment[0] isKindOfClass:NSString.class]) [text appendString:segment[0]];
             if (text.length && text.length<=16000) return JBSDecode(text);
         }
     }
@@ -75,8 +75,16 @@ static NSString *JBSProviderName(JBSTranslationProviderMask provider) {
 @property(nonatomic) NSUInteger generation;
 @property(nonatomic) NSUInteger index;
 @property(nonatomic) NSUInteger providerIndex;
+@property(nonatomic) JBSTranslationProviderMask policyProviders;
+@property(nonatomic,copy) NSString *policyToken;
 @end
 @implementation JBSTranslator
+// Re-read durable policy at every asynchronous boundary; do not depend on
+// Darwin delivery order or a provider array captured before Settings changed.
+- (BOOL)policyStillValid {
+    JBSSettingsReload();
+    return JBSSettingsEnabled() && self.policyProviders==JBSSettingsTranslationProviders() && [self.policyToken isEqualToString:JBSSettingsDisableToken()];
+}
 - (instancetype)init { if ((self=[super init])) { _cache=[NSCache new]; _cache.countLimit=128; _cache.totalCostLimit=524288; } return self; }
 - (void)finish:(NSString *)text error:(NSError *)error {
     NSAssert(NSThread.isMainThread,@"main queue required"); void (^done)(NSString *,NSError *)=self.completion; self.completion=nil;
@@ -101,13 +109,14 @@ static NSString *JBSProviderName(JBSTranslationProviderMask provider) {
 - (NSString *)cacheKey:(JBSTranslationProviderMask)provider chunk:(NSString *)chunk { return [NSString stringWithFormat:@"%lu|%@",(unsigned long)provider,chunk]; }
 - (void)nextRequest {
     if (!self.completion) return;
+    if (![self policyStillValid]) { [self cancel]; return; }
     while (self.providerIndex<self.providers.count && (self.failedProviders & self.providers[self.providerIndex].unsignedIntegerValue)) self.providerIndex++;
     if (self.providerIndex>=self.providers.count) { NSError *error=self.lastError ?: JBSError(-2,@"没有可用的翻译服务。"); if (self.providers.count>1 && self.lastError) error=JBSError(error.code,[NSString stringWithFormat:@"已尝试所有启用的翻译服务，仍无法翻译。最后原因：%@",error.localizedDescription]); [self finish:nil error:error]; return; }
     JBSTranslationProviderMask provider=self.providers[self.providerIndex].unsignedIntegerValue; NSString *chunk=self.chunks[self.index]; NSString *cached=[self.cache objectForKey:[self cacheKey:provider chunk:chunk]];
     if (cached) { [self.results addObject:cached]; self.index++; self.providerIndex=0; self.lastError=nil; [self next]; return; }
     NSURLRequest *request=[self requestForProvider:provider chunk:chunk]; NSUInteger generation=self.generation, providerIndex=self.providerIndex; __weak typeof(self) weakSelf=self;
     self.task=[self.session dataTaskWithRequest:request completionHandler:^(NSData *data,NSURLResponse *response,NSError *error) {
-        dispatch_async(dispatch_get_main_queue(),^{ JBSTranslator *s=weakSelf; if (!s || !s.completion || generation!=s.generation || providerIndex!=s.providerIndex) return; s.task=nil; NSString *translated=nil; NSError *parseError=nil;
+        dispatch_async(dispatch_get_main_queue(),^{ JBSTranslator *s=weakSelf; if (!s || !s.completion || generation!=s.generation || providerIndex!=s.providerIndex) return; if (![s policyStillValid]) { [s cancel]; return; } s.task=nil; NSString *translated=nil; NSError *parseError=nil;
             if (!error) { NSInteger status=[response isKindOfClass:NSHTTPURLResponse.class] ? [(NSHTTPURLResponse *)response statusCode] : 0; if (provider==JBSTranslationProviderMyMemory) translated=JBSParseResponse(data,status,&parseError); else if (provider==JBSTranslationProviderGoogle) translated=JBSParseGoogleResponse(data,status,&parseError); else translated=JBSParseLibreResponse(data,status,&parseError); }
             if (!translated) { s.failedProviders|=provider; s.lastError=error ? JBSError(error.code,[NSString stringWithFormat:@"%@：网络请求失败，请检查网络后重试。",JBSProviderName(provider)]) : parseError; s.providerIndex++; [s nextRequest]; return; }
             NSCharacterSet *ws=NSCharacterSet.whitespaceAndNewlineCharacterSet; NSUInteger left=0,right=chunk.length; while (left<right && [ws characterIsMember:[chunk characterAtIndex:left]]) left++; while (right>left && [ws characterIsMember:[chunk characterAtIndex:right-1]]) right--; translated=[NSString stringWithFormat:@"%@%@%@",[chunk substringToIndex:left],[translated stringByTrimmingCharactersInSet:ws],[chunk substringFromIndex:right]];
@@ -115,16 +124,28 @@ static NSString *JBSProviderName(JBSTranslationProviderMask provider) {
         });
     }]; [self.task resume];
 }
-- (void)next { if (!self.completion) return; if (self.index>=self.chunks.count) { [self finish:[self.results componentsJoinedByString:@""] error:nil]; return; } NSString *chunk=self.chunks[self.index]; NSCharacterSet *letters=[NSCharacterSet characterSetWithCharactersInString:@"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"]; if ([chunk rangeOfCharacterFromSet:letters].location==NSNotFound) { [self.results addObject:chunk]; self.index++; self.providerIndex=0; [self next]; return; } [self nextRequest]; }
+- (void)next { if (!self.completion) return; if (![self policyStillValid]) { [self cancel]; return; } if (self.index>=self.chunks.count) { [self finish:[self.results componentsJoinedByString:@""] error:nil]; return; } NSString *chunk=self.chunks[self.index]; NSCharacterSet *letters=[NSCharacterSet characterSetWithCharactersInString:@"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"]; if ([chunk rangeOfCharacterFromSet:letters].location==NSNotFound) { [self.results addObject:chunk]; self.index++; self.providerIndex=0; [self next]; return; } [self nextRequest]; }
 - (void)translateText:(NSString *)text completion:(void (^)(NSString *,NSError *))completion {
     if (!NSThread.isMainThread) { NSString *copy=[text copy]; dispatch_async(dispatch_get_main_queue(),^{ [self translateText:copy completion:completion]; }); return; }
-    [self cancel]; self.completion=[completion copy]; self.chunks=JBSChunks(text); self.providers=[self enabledProviders];
+    JBSSettingsReload();
+    [self translateText:text authorizedProviders:JBSSettingsTranslationProviders() controlToken:JBSSettingsDisableToken() completion:completion];
+}
+- (void)translateText:(NSString *)text authorizedProviders:(NSUInteger)providers controlToken:(NSString *)token completion:(void (^)(NSString *,NSError *))completion {
+    if (!NSThread.isMainThread) { NSString *copy=[text copy], *boundToken=[token copy]; dispatch_async(dispatch_get_main_queue(),^{ [self translateText:copy authorizedProviders:providers controlToken:boundToken completion:completion]; }); return; }
+    [self cancel]; JBSSettingsReload(); self.completion=[completion copy]; self.policyProviders=providers; self.policyToken=[token copy]; self.chunks=JBSChunks(text); self.providers=[self enabledProviders];
+    if (![self policyStillValid]) { [self cancel]; return; }
     if (!self.chunks.count) { [self finish:nil error:JBSError(1,@"未找到可翻译文字，或正文超过 10000 字节。请翻译较短的详情页。")]; return; }
     if (!self.providers.count) { [self finish:nil error:JBSError(2,@"请在设置中至少开启一个翻译服务。")]; return; }
     NSURLSessionConfiguration *config=[self sessionConfiguration]; config.HTTPCookieStorage=nil; config.HTTPCookieAcceptPolicy=NSHTTPCookieAcceptPolicyNever; config.HTTPShouldSetCookies=NO; config.URLCache=nil; config.requestCachePolicy=NSURLRequestReloadIgnoringLocalCacheData; config.timeoutIntervalForRequest=12; config.timeoutIntervalForResource=18;
     self.session=[NSURLSession sessionWithConfiguration:config delegate:self delegateQueue:NSOperationQueue.mainQueue]; self.results=[NSMutableArray array]; self.index=0; self.providerIndex=0; self.lastError=nil; self.failedProviders=0; [self next];
 }
 - (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task willPerformHTTPRedirection:(NSHTTPURLResponse *)response newRequest:(NSURLRequest *)request completionHandler:(void (^)(NSURLRequest *))completionHandler {
-    (void)session; (void)task; (void)response; NSSet *hosts=[NSSet setWithObjects:@"api.mymemory.translated.net",@"translate.googleapis.com",@"translate.astian.org",@"de.libretranslate.com",nil]; NSString *host=request.URL.host.lowercaseString; BOOL allowed=[request.URL.scheme.lowercaseString isEqualToString:@"https"] && [hosts containsObject:host] && (!request.URL.port || request.URL.port.integerValue==443); completionHandler(allowed ? request : nil);
+    (void)response;
+    BOOL current=session==self.session && task==self.task && self.completion!=nil;
+    BOOL policy=current && [self policyStillValid];
+    NSURL *origin=task.originalRequest.URL, *target=request.URL;
+    BOOL allowed=policy && [origin.scheme.lowercaseString isEqualToString:@"https"] && [target.scheme.lowercaseString isEqualToString:@"https"] && [target.host.lowercaseString isEqualToString:origin.host.lowercaseString] && (!target.port || target.port.integerValue==443) && !target.user.length && !target.password.length;
+    completionHandler(allowed ? request : nil);
+    if (current && !policy) [self cancel];
 }
 @end
