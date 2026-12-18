@@ -46,7 +46,7 @@ static UISwitch *JBSTFindSwitch(UIView *view) {
 - (NSArray *)specifiers {
     // Use the real inherited cache, which Preferences clears during reloads.
     // Do not redeclare a guessed ivar layout or keep an independent cache.
-    Ivar cache = class_getInstanceVariable(PSListController.class, @"_specifiers");
+    Ivar cache = class_getInstanceVariable(PSListController.class, "_specifiers");
     NSArray *rows = cache ? object_getIvar(self, cache) : nil;
     if (!rows) {
         rows = [self loadSpecifiersFromPlistName:@"Root" target:self];
