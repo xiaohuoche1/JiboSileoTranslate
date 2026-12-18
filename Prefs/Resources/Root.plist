@@ -91,6 +91,8 @@
             <string>LibreTranslate（德国公共实例）</string>
             <key>id</key>
             <string>providerLibreTranslateDE</string>
+            <key>key</key>
+            <string>ProviderLibreTranslateDE</string>
             <key>default</key>
             <true/>
             <key>get</key>
