@@ -181,12 +181,28 @@ int main(int argc, const char *argv[]) { @autoreleasepool {
     CHECK(JBSSettingsEnabled());
     NSString *afterToggle=[JBSSettingsDisableToken() copy];
     CHECK(afterToggle.length>0 && ![beforeToggle isEqualToString:afterToggle]);
-    for (NSUInteger i=0; i<8; ++i) {
+    for (NSUInteger i = 0; i < 8; ++i) {
         JBSSettingsReload();
         CHECK([JBSSettingsDisableToken() isEqualToString:afterToggle]);
     }
     CHECK(JBSSettingsSetEnabled(YES));
     CHECK([JBSSettingsDisableToken() isEqualToString:afterToggle]);
+
+    // A provider OFF/ON round trip must rotate and retain the durable token,
+    // even if the consumer observes only the final enabled provider mask.
+    NSString *beforeProviderToggle=[JBSSettingsDisableToken() copy];
+    CHECK(JBSSettingsSetTranslationProviderEnabled(JBSTranslationProviderGoogle,NO));
+    NSString *providerOffToken=[JBSSettingsDisableToken() copy];
+    CHECK(providerOffToken.length>0 && ![beforeProviderToggle isEqualToString:providerOffToken]);
+    CHECK((JBSSettingsTranslationProviders() & JBSTranslationProviderGoogle)==0);
+    CHECK(JBSSettingsSetTranslationProviderEnabled(JBSTranslationProviderGoogle,YES));
+    CHECK((JBSSettingsTranslationProviders() & JBSTranslationProviderGoogle)!=0);
+    CHECK([JBSSettingsDisableToken() isEqualToString:providerOffToken]);
+    CHECK(JBSSettingsSetTranslationProviderEnabled(JBSTranslationProviderGoogle,YES));
+    CHECK([JBSSettingsDisableToken() isEqualToString:providerOffToken]);
+    RunChild(executable, @"--child-probe", YES);
+    JBSSettingsReload();
+    CHECK([JBSSettingsDisableToken() isEqualToString:providerOffToken]);
 
     // Bool/NSNumber decoding is explicit; NSString's boolValue is not accepted.
     NSArray *values = @[@YES, @NO, @0, @1, @2, @(-1), @"YES", @"NO", @"1",
