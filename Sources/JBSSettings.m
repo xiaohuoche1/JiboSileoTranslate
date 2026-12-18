@@ -96,6 +96,11 @@ BOOL JBSSettingsSetTranslationProviderEnabled(JBSTranslationProviderMask provide
     BOOL valid=NO; NSDictionary *dict=JBSSettingsRead(&valid);
     if (!valid || !JBSSettingsPath().length) { JBSSettingsReload(); return NO; }
     NSMutableDictionary *next=[dict mutableCopy]; next[key]=@(enabled);
+    // Persist every real provider transition, including an OFF/ON pair while
+    // Sileo is suspended and Darwin notifications are coalesced.
+    BOOL previousValid=YES;
+    BOOL previous=JBSSettingsDecode(dict,key,YES,&previousValid);
+    if (!enabled && (!previousValid || previous)) next[@"DisableToken"]=NSUUID.UUID.UUIDString;
     if (!JBSSettingsWrite(next)) { JBSSettingsReload(); return NO; }
     JBSSettingsReload();
     BOOL actual=(JBSProvidersCached & provider)!=0;
