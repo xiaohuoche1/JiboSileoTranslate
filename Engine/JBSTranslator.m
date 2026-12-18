@@ -2,51 +2,49 @@
 #import "../Sources/JBSSettings.h"
 
 static NSError *JBSError(NSInteger code, NSString *message) {
-    return [NSError errorWithDomain:@"com.jiboteng.sileotranslate" code:code userInfo:@{NSLocalizedDescriptionKey:message}];
+    return [NSError errorWithDomain:@"com.jiboteng.sileotranslate" code:code userInfo:@{NSLocalizedDescriptionKey: message}];
 }
 
 NSArray<NSString *> *JBSChunks(NSString *text) {
     if (![text isKindOfClass:NSString.class] || !text.length) return nil;
-    NSData *utf8=[text dataUsingEncoding:NSUTF8StringEncoding allowLossyConversion:NO];
-    if (!utf8 || utf8.length>10000) return nil;
-    NSMutableArray *chunks=[NSMutableArray array];
+    NSData *data=[text dataUsingEncoding:NSUTF8StringEncoding allowLossyConversion:NO];
+    if (!data || data.length>10000) return nil;
+    NSMutableArray *out=[NSMutableArray array];
     NSUInteger start=0, end=0, bytes=0;
     while (end<text.length) {
         NSRange range=[text rangeOfComposedCharacterSequenceAtIndex:end];
-        NSUInteger size=[[text substringWithRange:range] lengthOfBytesUsingEncoding:NSUTF8StringEncoding;
+        NSUInteger size=[[text substringWithRange:range] lengthOfBytesUsingEncoding:NSUTF8StringEncoding];
         if (size>450) return nil;
         if (bytes+size>450) {
-            [chunks addObject:[text substringWithRange:NSMakeRange(start,end-start)]];
+            [out addObject:[text substringWithRange:NSMakeRange(start,end-start)]];
             start=end; bytes=0;
         }
         end=NSMaxRange(range); bytes+=size;
         if (bytes>=320 && [[NSCharacterSet whitespaceAndNewlineCharacterSet] characterIsMember:[text characterAtIndex:range.location]]) {
-            [chunks addObject:[text substringWithRange:NSMakeRange(start,end-start)]];
+            [out addObject:[text substringWithRange:NSMakeRange(start,end-start)]];
             start=end; bytes=0;
         }
     }
-    if (end>start) [chunks addObject:[text substringFromIndex:start]];
-    return chunks;
+    if (end>start) [out addObject:[text substringFromIndex:start]];
+    return out;
 }
 
-static NSString *JBSDecodeEntities(NSString *text) {
-    for (NSArray *pair in @[@[@"&quot;",@"\""],@[@"&#39;",@"'"],@[@"&lt;",@"<"],@[@"&gt;",@">"],@[@"&amp;",@"&"]]) text=[text stringByReplacingOccurrencesOfString:pair[0] withString:pair[1]];
+static NSString *JBSDecode(NSString *text) {
+    for (NSArray *pair in @[@[@"&quot;", @"\""], @[@"&#39;", @"'"], @[@"&lt;", @"<"], @[@"&gt;", @">"], @[@"&amp;", @"&"]]) {
+        text=[text stringByReplacingOccurrencesOfString:pair[0] withString:pair[1]];
+    }
     return text;
 }
 
 NSString *JBSParseResponse(NSData *data, NSInteger status, NSError **error) {
-    NSString *message= status==429 ? @"免费翻译额度已用尽，请稍后重试。" : @"MyMemory 暂时无法翻译，请稍后重试。";
-    if (status==200 && data.length>0 && data.length<=262144) {
+    NSString *message=status==429 ? @"免费翻译额度已用尽，请稍后重试。" : @"MyMemory 暂时无法翻译，请稍后重试。";
+    if (status==200 && data.length && data.length<=262144) {
         id json=[NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
         if ([json isKindOfClass:NSDictionary.class]) {
-            NSDictionary *obj=json;
-            id quota=obj[@"quotaFinished"], rawStatus=obj[@"responseStatus"];
-            BOOL exhausted=[quota respondsToSelector:@selector(boolValue)] && [quota boolValue];
-            NSInteger resultStatus=[rawStatus respondsToSelector:@selector(integerValue)] ? [rawStatus integerValue] : -1;
-            id result=obj[@"responseData"];
-            NSString *text=[result isKindOfClass:NSDictionary.class] ? result[@"translatedText"] : nil;
-            if (exhausted || resultStatus==429) message=@"免费翻译额度已用尽，请稍后重试。";
-            else if (resultStatus==200 && [text isKindOfClass:NSString.class] && text.length && text.length<=16000) return JBSDecodeEntities(text);
+            id quota=json[@"quotaFinished"], responseStatus=json[@"responseStatus"], response=json[@"responseData"];
+            if ([quota respondsToSelector:@selector(boolValue)] && [quota boolValue]) message=@"免费翻译额度已用尽，请稍后重试。";
+            NSString *text=[response isKindOfClass:NSDictionary.class] ? response[@"translatedText"] : nil;
+            if ([responseStatus respondsToSelector:@selector(integerValue)] && [responseStatus integerValue]==200 && [text isKindOfClass:NSString.class] && text.length && text.length<=16000) return JBSDecode(text);
         }
     }
     if (error) *error=JBSError(status,message);
@@ -55,17 +53,14 @@ NSString *JBSParseResponse(NSData *data, NSInteger status, NSError **error) {
 
 NSString *JBSParseGoogleResponse(NSData *data, NSInteger status, NSError **error) {
     NSString *message=status==429 ? @"Google Translate 公共接口暂时限流，请稍后重试。" : @"Google Translate 公共接口暂时不可用，请稍后重试。";
-    if (status==200 && data.length>0 && data.length<=262144) {
+    if (status==200 && data.length && data.length<=262144) {
         id json=[NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
         if ([json isKindOfClass:NSArray.class]) {
-            NSMutableString *result=[NSMutableString string];
-            for (id group in (NSArray *)json) {
-                if (![group isKindOfClass:NSArray.class]) continue;
-                for (id segment in (NSArray *)group) {
-                    if ([segment isKindOfClass:NSArray.class] && [(NSArray *)segment count]>0 && [segment[0] isKindOfClass:NSString.class]) [result appendString:segment[0]];
-                }
+            NSMutableString *text=[NSMutableString string];
+            for (id group in (NSArray *)json) for (id segment in ([group isKindOfClass:NSArray.class] ? group : @[])) {
+                if ([segment isKindOfClass:NSArray.class] && [segment count] && [segment[0] isKindOfClass:NSString.class]) [text appendString:segment[0]];
             }
-            if (result.length && result.length<=16000) return JBSDecodeEntities(result);
+            if (text.length && text.length<=16000) return JBSDecode(text);
         }
     }
     if (error) *error=JBSError(status,message);
@@ -74,10 +69,10 @@ NSString *JBSParseGoogleResponse(NSData *data, NSInteger status, NSError **error
 
 NSString *JBSParseLibreResponse(NSData *data, NSInteger status, NSError **error) {
     NSString *message=status==429 ? @"LibreTranslate 公共实例暂时限流，请稍后重试。" : @"LibreTranslate 公共实例暂时不可用，请稍后重试。";
-    if (status==200 && data.length>0 && data.length<=262144) {
+    if (status==200 && data.length && data.length<=262144) {
         id json=[NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
         NSString *text=[json isKindOfClass:NSDictionary.class] ? json[@"translatedText"] : nil;
-        if ([text isKindOfClass:NSString.class] && text.length && text.length<=16000) return JBSDecodeEntities(text);
+        if ([text isKindOfClass:NSString.class] && text.length && text.length<=16000) return JBSDecode(text);
         if ([json isKindOfClass:NSDictionary.class] && [json[@"error"] isKindOfClass:NSString.class]) message=json[@"error"];
     }
     if (error) *error=JBSError(status,message);
@@ -115,93 +110,82 @@ static NSString *JBSProviderName(JBSTranslationProviderMask provider) {
     return self;
 }
 - (void)finish:(NSString *)text error:(NSError *)error {
-    NSAssert(NSThread.isMainThread,@"main queue required");
+    NSAssert(NSThread.isMainThread, @"main queue required");
     void (^done)(NSString *,NSError *)=self.completion; self.completion=nil;
     self.task=nil; [self.session invalidateAndCancel]; self.session=nil;
     self.chunks=nil; self.results=nil; self.providers=nil; self.lastError=nil; self.failedProviders=0;
-    if (done) dispatch_async(dispatch_get_main_queue(),^{ done(text,error); });
+    if (done) dispatch_async(dispatch_get_main_queue(), ^{ done(text,error); });
 }
 - (void)cancel {
-    if (!NSThread.isMainThread) { dispatch_async(dispatch_get_main_queue(),^{ [self cancel]; }); return; }
+    if (!NSThread.isMainThread) { dispatch_async(dispatch_get_main_queue(), ^{ [self cancel]; }); return; }
     self.generation++;
     [self finish:nil error:[NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorCancelled userInfo:nil]];
 }
-- (NSURLSessionConfiguration *)sessionConfiguration {
-    return NSURLSessionConfiguration.ephemeralSessionConfiguration;
-}
+- (NSURLSessionConfiguration *)sessionConfiguration { return NSURLSessionConfiguration.ephemeralSessionConfiguration; }
 - (NSArray<NSNumber *> *)enabledProviders {
     JBSTranslationProviderMask mask=JBSSettingsTranslationProviders() & ~self.failedProviders;
-    NSMutableArray *items=[NSMutableArray array];
-    for (NSNumber *number in @[@(JBSTranslationProviderMyMemory),@(JBSTranslationProviderGoogle),@(JBSTranslationProviderLibreTranslateAstian),@(JBSTranslationProviderLibreTranslateDE)]) if (mask & number.unsignedIntegerValue) [items addObject:number];
-    return items;
+    NSArray *all=@[@(JBSTranslationProviderMyMemory),@(JBSTranslationProviderGoogle),@(JBSTranslationProviderLibreTranslateAstian),@(JBSTranslationProviderLibreTranslateDE)];
+    NSMutableArray *out=[NSMutableArray array];
+    for (NSNumber *item in all) if (mask & item.unsignedIntegerValue) [out addObject:item];
+    return out;
 }
 - (NSURLRequest *)requestForProvider:(JBSTranslationProviderMask)provider chunk:(NSString *)chunk {
-    NSURL *url=nil; NSMutableURLRequest *request=nil;
+    NSMutableURLRequest *request=nil;
     if (provider==JBSTranslationProviderMyMemory || provider==JBSTranslationProviderGoogle) {
         NSString *endpoint=provider==JBSTranslationProviderMyMemory ? @"https://api.mymemory.translated.net/get" : @"https://translate.googleapis.com/translate_a/single";
         NSURLComponents *components=[NSURLComponents componentsWithString:endpoint];
         components.queryItems=provider==JBSTranslationProviderMyMemory ? @[[NSURLQueryItem queryItemWithName:@"q" value:chunk],[NSURLQueryItem queryItemWithName:@"langpair" value:@"en|zh-CN"]] : @[[NSURLQueryItem queryItemWithName:@"client" value:@"gtx"],[NSURLQueryItem queryItemWithName:@"sl" value:@"en"],[NSURLQueryItem queryItemWithName:@"tl" value:@"zh-CN"],[NSURLQueryItem queryItemWithName:@"dt" value:@"t"],[NSURLQueryItem queryItemWithName:@"q" value:chunk]];
-        url=components.URL; request=[NSMutableURLRequest requestWithURL:url];
+        request=[NSMutableURLRequest requestWithURL:components.URL];
     } else {
         NSString *endpoint=provider==JBSTranslationProviderLibreTranslateAstian ? @"https://translate.astian.org/translate" : @"https://de.libretranslate.com/translate";
-        url=[NSURL URLWithString:endpoint]; request=[NSMutableURLRequest requestWithURL:url];
-        NSDictionary *body=@{@"q":chunk,@"source":@"en",@"target":@"zh",@"format":@"text"};
+        request=[NSMutableURLRequest requestWithURL:[NSURL URLWithString:endpoint]];
         request.HTTPMethod=@"POST";
-        request.HTTPBody=[NSJSONSerialization dataWithJSONObject:body options:0 error:nil];
+        request.HTTPBody=[NSJSONSerialization dataWithJSONObject:@{@"q":chunk,@"source":@"en",@"target":@"zh",@"format":@"text"} options:0 error:nil];
         [request setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
     }
     [request setValue:@"application/json" forHTTPHeaderField:@"Accept"];
     return request;
 }
-- (NSString *)cacheKeyForProvider:(JBSTranslationProviderMask)provider chunk:(NSString *)chunk {
-    return [NSString stringWithFormat:@"%lu|%@",(unsigned long)provider,chunk];
-}
-- (void)finishAllProviders {
-    NSError *error=self.lastError ?: JBSError(-2,@"没有可用的翻译服务。");
-    if (self.providers.count>1 && self.lastError) error=JBSError(error.code,[NSString stringWithFormat:@"已尝试所有启用的翻译服务，仍无法翻译。最后原因：%@",error.localizedDescription]);
-    [self finish:nil error:error];
-}
-- (void)requestCurrentChunk {
+- (NSString *)cacheKey:(JBSTranslationProviderMask)provider chunk:(NSString *)chunk { return [NSString stringWithFormat:@"%lu|%@",(unsigned long)provider,chunk]; }
+- (void)nextRequest {
     if (!self.completion) return;
     while (self.providerIndex<self.providers.count && (self.failedProviders & self.providers[self.providerIndex].unsignedIntegerValue)) self.providerIndex++;
-    if (self.providerIndex>=self.providers.count) { [self finishAllProviders]; return; }
+    if (self.providerIndex>=self.providers.count) {
+        NSError *error=self.lastError ?: JBSError(-2,@"没有可用的翻译服务。");
+        if (self.providers.count>1 && self.lastError) error=JBSError(error.code,[NSString stringWithFormat:@"已尝试所有启用的翻译服务，仍无法翻译。最后原因：%@",error.localizedDescription]);
+        [self finish:nil error:error]; return;
+    }
     JBSTranslationProviderMask provider=self.providers[self.providerIndex].unsignedIntegerValue;
     NSString *chunk=self.chunks[self.index];
-    NSString *cached=[self.cache objectForKey:[self cacheKeyForProvider:provider chunk:chunk]];
-    if (cached) {
-        [self.results addObject:cached]; self.index++; self.providerIndex=0; self.lastError=nil; [self next]; return;
-    }
+    NSString *cached=[self.cache objectForKey:[self cacheKey:provider chunk:chunk]];
+    if (cached) { [self.results addObject:cached]; self.index++; self.providerIndex=0; self.lastError=nil; [self next]; return; }
     NSURLRequest *request=[self requestForProvider:provider chunk:chunk];
-    if (!request) { self.providerIndex++; [self requestCurrentChunk]; return; }
     NSUInteger generation=self.generation, providerIndex=self.providerIndex;
     __weak typeof(self) weakSelf=self;
-    self.task=[self.session dataTaskWithRequest:request completionHandler:^(NSData *data,NSURLResponse *response,NSError *error) {
-        dispatch_async(dispatch_get_main_queue(),^{
-            JBSTranslator *strongSelf=weakSelf;
-            if (!strongSelf || !strongSelf.completion || generation!=strongSelf.generation || providerIndex!=strongSelf.providerIndex) return;
-            strongSelf.task=nil;
-            if (error) {
-                strongSelf.failedProviders|=provider;
-                strongSelf.lastError=JBSError(error.code,[NSString stringWithFormat:@"%@：网络请求失败，请检查网络后重试。",JBSProviderName(provider)]);
-                strongSelf.providerIndex++; [strongSelf requestCurrentChunk]; return;
+    self.task=[self.session dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            JBSTranslator *s=weakSelf;
+            if (!s || !s.completion || generation!=s.generation || providerIndex!=s.providerIndex) return;
+            s.task=nil;
+            NSString *translated=nil; NSError *parseError=nil;
+            if (!error) {
+                NSInteger status=[response isKindOfClass:NSHTTPURLResponse.class] ? [(NSHTTPURLResponse *)response statusCode] : 0;
+                if (provider==JBSTranslationProviderMyMemory) translated=JBSParseResponse(data,status,&parseError);
+                else if (provider==JBSTranslationProviderGoogle) translated=JBSParseGoogleResponse(data,status,&parseError);
+                else translated=JBSParseLibreResponse(data,status,&parseError);
             }
-            NSInteger status=[response isKindOfClass:NSHTTPURLResponse.class] ? [(NSHTTPURLResponse *)response statusCode] : 0;
-            NSError *parseError=nil; NSString *translated=nil;
-            if (provider==JBSTranslationProviderMyMemory) translated=JBSParseResponse(data,status,&parseError);
-            else if (provider==JBSTranslationProviderGoogle) translated=JBSParseGoogleResponse(data,status,&parseError);
-            else translated=JBSParseLibreResponse(data,status,&parseError);
             if (!translated) {
-                strongSelf.failedProviders|=provider;
-                strongSelf.lastError=parseError ?: JBSError(status,[NSString stringWithFormat:@"%@ 暂时不可用。",JBSProviderName(provider)]);
-                strongSelf.providerIndex++; [strongSelf requestCurrentChunk]; return;
+                s.failedProviders|=provider;
+                s.lastError=error ? JBSError(error.code,[NSString stringWithFormat:@"%@：网络请求失败，请检查网络后重试。",JBSProviderName(provider)]) : parseError;
+                s.providerIndex++; [s nextRequest]; return;
             }
             NSCharacterSet *ws=NSCharacterSet.whitespaceAndNewlineCharacterSet;
             NSUInteger left=0,right=chunk.length;
             while (left<right && [ws characterIsMember:[chunk characterAtIndex:left]]) left++;
             while (right>left && [ws characterIsMember:[chunk characterAtIndex:right-1]]) right--;
             translated=[NSString stringWithFormat:@"%@%@%@",[chunk substringToIndex:left],[translated stringByTrimmingCharactersInSet:ws],[chunk substringFromIndex:right]];
-            [strongSelf.cache setObject:translated forKey:[strongSelf cacheKeyForProvider:provider chunk:chunk] cost:[translated lengthOfBytesUsingEncoding:NSUTF8StringEncoding]];
-            [strongSelf.results addObject:translated]; strongSelf.index++; strongSelf.providerIndex=0; strongSelf.lastError=nil; [strongSelf next];
+            [s.cache setObject:translated forKey:[s cacheKey:provider chunk:chunk] cost:[translated lengthOfBytesUsingEncoding:NSUTF8StringEncoding]];
+            [s.results addObject:translated]; s.index++; s.providerIndex=0; s.lastError=nil; [s next];
         });
     }];
     [self.task resume];
@@ -212,18 +196,17 @@ static NSString *JBSProviderName(JBSTranslationProviderMask provider) {
     NSString *chunk=self.chunks[self.index];
     NSCharacterSet *letters=[NSCharacterSet characterSetWithCharactersInString:@"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"];
     if ([chunk rangeOfCharacterFromSet:letters].location==NSNotFound) { [self.results addObject:chunk]; self.index++; self.providerIndex=0; [self next]; return; }
-    [self requestCurrentChunk];
+    [self nextRequest];
 }
 - (void)translateText:(NSString *)text completion:(void (^)(NSString *,NSError *))completion {
-    if (!NSThread.isMainThread) { NSString *copy=[text copy]; dispatch_async(dispatch_get_main_queue(),^{ [self translateText:copy completion:completion]; }); return; }
+    if (!NSThread.isMainThread) { NSString *copy=[text copy]; dispatch_async(dispatch_get_main_queue(), ^{ [self translateText:copy completion:completion]; }); return; }
     [self cancel];
     self.completion=[completion copy]; self.chunks=JBSChunks(text); self.providers=[self enabledProviders];
-    if (!self.chunks.count) { [self finish:nil error:JBSError(1,@"未找到可翻译文字，或正文超过 10000 字节。请翻译较短的详情页。")]; return; }
-    if (!self.providers.count) { [self finish:nil error:JBSError(2,@"请在设置中至少开启一个翻译服务。")]; return; }
+    if (!self.chunks.count) { [self finish:nil error:JBSError(1,@"未找到可翻译文字，或正文超过 10000 字节。请翻译较短的详情页。"); return; }
+    if (!self.providers.count) { [self finish:nil error:JBSError(2,@"请在设置中至少开启一个翻译服务。"); return; }
     NSURLSessionConfiguration *config=[self sessionConfiguration];
-    config.HTTPCookieStorage=nil; config.HTTPCookieAcceptPolicy=NSHTTPCookieAcceptPolicyNever;
-    config.HTTPShouldSetCookies=NO; config.URLCache=nil; config.requestCachePolicy=NSURLRequestReloadIgnoringLocalCacheData;
-    config.timeoutIntervalForRequest=12; config.timeoutIntervalForResource=18;
+    config.HTTPCookieStorage=nil; config.HTTPCookieAcceptPolicy=NSHTTPCookieAcceptPolicyNever; config.HTTPShouldSetCookies=NO; config.URLCache=nil;
+    config.requestCachePolicy=NSURLRequestReloadIgnoringLocalCacheData; config.timeoutIntervalForRequest=12; config.timeoutIntervalForResource=18;
     self.session=[NSURLSession sessionWithConfiguration:config delegate:self delegateQueue:NSOperationQueue.mainQueue];
     self.results=[NSMutableArray array]; self.index=0; self.providerIndex=0; self.lastError=nil; self.failedProviders=0; [self next];
 }
