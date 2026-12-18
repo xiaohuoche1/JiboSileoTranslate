@@ -27,7 +27,7 @@ static NSDictionary *JBSSettingsRead(BOOL *valid) {
     return *valid ? value : nil;
 }
 static BOOL JBSSettingsDecode(NSDictionary *dict,NSString *key,BOOL defaultValue,BOOL *valid) {
-    if (!valid) return NO;
+    if (!valid || !*valid) return NO;
     id value=dict[key];
     if (!value) return defaultValue;
     if (![value isKindOfClass:NSNumber.class]) { *valid=NO; return NO; }
