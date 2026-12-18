@@ -12,10 +12,11 @@
 @property(nonatomic) BOOL busy;
 @property(nonatomic) BOOL disabled;
 @property(nonatomic,copy) NSString *disableToken;
+@property(nonatomic) JBSTranslationProviderMask allowedProviders;
 @end
 @implementation JBSReaderController
-- (instancetype)initWithText:(NSString *)text {
-    if ((self=[super initWithNibName:nil bundle:nil])) { _original=[text copy]; _translator=[JBSTranslator new]; _disableToken=[JBSSettingsDisableToken() copy]; }
+- (instancetype)initWithText:(NSString *)text providers:(JBSTranslationProviderMask)providers controlToken:(NSString *)token {
+    if ((self=[super initWithNibName:nil bundle:nil])) { _original=[text copy]; _translator=[JBSTranslator new]; _disableToken=[token copy]; _allowedProviders=providers; }
     return self;
 }
 - (void)viewDidLoad {
@@ -63,16 +64,16 @@
 }
 - (void)start {
     JBSSettingsReload();
-    if (self.disabled || !JBSSettingsEnabled() || ![self.disableToken isEqualToString:JBSSettingsDisableToken()]) { [self disableTranslation]; return; }
+    if (self.disabled || !JBSSettingsEnabled() || self.allowedProviders!=JBSSettingsTranslationProviders() || ![self.disableToken isEqualToString:JBSSettingsDisableToken()]) { [self disableTranslation]; return; }
     if (self.busy) { [self.translator cancel]; return; }
     self.busy=YES; self.retryButton.title=@"取消";
     self.statusLabel.text=@"正在分段翻译… 按设置中的服务顺序自动回退";
     if (self.mode.selectedSegmentIndex==0) self.textView.text=@"翻译中，可随时切换查看原文。";
     __weak typeof(self) weakSelf=self;
-    [self.translator translateText:self.original completion:^(NSString *text,NSError *error) {
+    [self.translator translateText:self.original authorizedProviders:self.allowedProviders controlToken:self.disableToken completion:^(NSString *text,NSError *error) {
         JBSReaderController *s=weakSelf; if (!s || s.disabled) return;
         JBSSettingsReload();
-        if (!JBSSettingsEnabled() || ![s.disableToken isEqualToString:JBSSettingsDisableToken()]) { [s disableTranslation]; return; }
+        if (!JBSSettingsEnabled() || s.allowedProviders!=JBSSettingsTranslationProviders() || ![s.disableToken isEqualToString:JBSSettingsDisableToken()]) { [s disableTranslation]; return; }
         s.busy=NO; s.retryButton.title=@"重试";
         if (text) {
             s.translated=text;
