@@ -1,17 +1,14 @@
 #import <Foundation/Foundation.h>
-#import <CoreFoundation/CoreFoundation.h>
-
-typedef NS_OPTIONS(NSUInteger, JBSTranslationProviderMask) {
-    JBSTranslationProviderMyMemory = 1u << 0,
-    JBSTranslationProviderGoogle = 1u << 1,
-    JBSTranslationProviderLibreTranslateAstian = 1u << 2,
-    JBSTranslationProviderLibreTranslateDE = 1u << 3
-};
-
-FOUNDATION_EXPORT CFStringRef const JBSSettingsDarwinNotification;
-FOUNDATION_EXPORT BOOL JBSSettingsEnabled(void);
-FOUNDATION_EXPORT NSString *JBSSettingsDisableToken(void);
-FOUNDATION_EXPORT JBSTranslationProviderMask JBSSettingsTranslationProviders(void);
-FOUNDATION_EXPORT void JBSSettingsReload(void);
-FOUNDATION_EXPORT BOOL JBSSettingsSetEnabled(BOOL enabled);
-FOUNDATION_EXPORT BOOL JBSSettingsSetTranslationProviderEnabled(JBSTranslationProviderMask provider, BOOL enabled);
+NS_ASSUME_NONNULL_BEGIN
+/// Exact, lossless chunks; each chunk <=450 UTF-8 bytes, nil on invalid/oversize input.
+FOUNDATION_EXPORT NSArray<NSString *> * _Nullable JBSChunks(NSString *text);
+FOUNDATION_EXPORT NSString * _Nullable JBSParseResponse(NSData *data, NSInteger httpStatus, NSError **error);
+FOUNDATION_EXPORT NSString * _Nullable JBSParseGoogleResponse(NSData *data, NSInteger httpStatus, NSError **error);
+FOUNDATION_EXPORT NSString * _Nullable JBSParseLibreResponse(NSData *data, NSInteger httpStatus, NSError **error);
+@interface JBSTranslator : NSObject
+- (void)translateText:(NSString *)text completion:(void (^)(NSString * _Nullable, NSError * _Nullable))completion;
+/// UI callers pass the exact consent-bound mask and durable control token.
+- (void)translateText:(NSString *)text authorizedProviders:(NSUInteger)providers controlToken:(NSString *)token completion:(void (^)(NSString * _Nullable, NSError * _Nullable))completion;
+- (void)cancel;
+@end
+NS_ASSUME_NONNULL_END
