@@ -28,18 +28,16 @@ def verify_bundle(root):
  assert entry['icon']=='JBSTIcon-v2.png'
  spec=plistlib.loads((bundle/'Root.plist').read_bytes())
  switch=[s for s in spec['items'] if s.get('cell')=='PSSwitchCell']
- assert len(switch)==5
- assert {s.get('key') for s in switch}=={'Enabled','ProviderBaidu','ProviderOpenAICompatible','ProviderBing','ProviderMyMemory'}
- buttons=[s for s in spec['items'] if s.get('cell')=='PSButtonCell']
- assert len(buttons)==5
- assert all(b.get('action','').endswith(':') for b in buttons)
+ assert len(switch)==3
+ assert {s.get('key') for s in switch}=={'Enabled','ProviderBing','ProviderMyMemory'}
+ assert not [s for s in spec['items'] if s.get('cell')=='PSButtonCell'],'no key editors may ship'
  for name,size in [('JBSTIcon-v2.png',29),('JBSTIcon-v2@2x.png',58),('JBSTIcon-v2@3x.png',87)]:
   icon=(bundle/name).read_bytes()
   assert icon==(entrydir/name).read_bytes()==(Path('Prefs/Resources')/name).read_bytes()
   assert icon[:8]==b'\x89PNG\r\n\x1a\n' and int.from_bytes(icon[16:20],'big')==size and int.from_bytes(icon[20:24],'big')==size
  assert not list(root.rglob('Preferences.framework')),'declaration stub must not ship'
 packages=list(Path('packages').glob('*.deb')); assert len(packages)==1,packages
-out=Path('dist')/f'JiboSileoTranslate_0.1.0-beta6_{scheme}.deb';out.parent.mkdir(exist_ok=True)
+out=Path('dist')/f'JiboSileoTranslate_0.1.0-beta7_{scheme}.deb';out.parent.mkdir(exist_ok=True)
 with tempfile.TemporaryDirectory() as td:
  run('dpkg-deb','-R',packages[0],td)
  root=Path(td)/('var/jb' if scheme=='rootless' else '')
@@ -69,7 +67,7 @@ with tempfile.TemporaryDirectory() as td:
  assert run('dpkg-deb','-f',out,'Architecture').strip()=={'rootless':'iphoneos-arm64','roothide':'iphoneos-arm64e'}[scheme]
  assert run('dpkg-deb','-f',out,'Name').strip()=='季伯 sileo 翻译'
  assert run('dpkg-deb','-f',out,'Package').strip()=='com.jiboteng.sileotranslate'
- assert run('dpkg-deb','-f',out,'Version').strip()=='0.1.0-beta6'
+ assert run('dpkg-deb','-f',out,'Version').strip()=='0.1.0-beta7'
  data=subprocess.check_output(['dpkg-deb','--fsys-tarfile',out])
  with tarfile.open(fileobj=io.BytesIO(data),mode='r:') as tar:
   for member in tar:

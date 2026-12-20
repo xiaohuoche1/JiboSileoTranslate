@@ -10,7 +10,7 @@
             <key>cell</key>
             <string>PSGroupCell</string>
             <key>footerText</key>
-            <string>关闭后将移除 Sileo 中的“译”按钮并取消当前翻译，不会清除已保存的隐私同意，也不会删除已填写的接口密钥。更改后请完全退出并重新打开 Sileo，以确保生效。</string>
+            <string>关闭后将移除 Sileo 中的“译”按钮并取消当前翻译，不会清除已保存的隐私同意。更改后请完全退出并重新打开 Sileo，以确保生效。</string>
         </dict>
         <dict>
             <key>cell</key>
@@ -32,41 +32,9 @@
             <key>cell</key>
             <string>PSGroupCell</string>
             <key>label</key>
-            <string>翻译服务（按顺序回退）</string>
+            <string>免费翻译服务（按顺序回退）</string>
             <key>footerText</key>
-            <string>固定顺序：百度翻译 → OpenAI 兼容接口 → 必应翻译（免密钥）→ MyMemory。某个服务失败时才尝试下一个；没有填写密钥的服务会直接跳过，不会被计为“已尝试”。必应走的是网页同款接口，国内可直连、无需注册，装好就能翻；不填任何密钥也完全可用。公共接口均有频率限制，翻整页长文时若偶尔失败，点“重试”即可，或再填自己的密钥提速。</string>
-        </dict>
-        <dict>
-            <key>cell</key>
-            <string>PSSwitchCell</string>
-            <key>label</key>
-            <string>百度翻译（需 AppID + 密钥）</string>
-            <key>id</key>
-            <string>providerBaidu</string>
-            <key>key</key>
-            <string>ProviderBaidu</string>
-            <key>default</key>
-            <true/>
-            <key>get</key>
-            <string>getBaidu:</string>
-            <key>set</key>
-            <string>setBaidu:specifier:</string>
-        </dict>
-        <dict>
-            <key>cell</key>
-            <string>PSSwitchCell</string>
-            <key>label</key>
-            <string>OpenAI 兼容接口（需密钥）</string>
-            <key>id</key>
-            <string>providerOpenAI</string>
-            <key>key</key>
-            <string>ProviderOpenAICompatible</string>
-            <key>default</key>
-            <true/>
-            <key>get</key>
-            <string>getOpenAI:</string>
-            <key>set</key>
-            <string>setOpenAI:specifier:</string>
+            <string>固定顺序：必应翻译 → MyMemory。两个都不需要账号、不需要密钥、不需要付费，装好就能用。某个服务失败时才尝试下一个；免费接口按 IP 限流，翻长文若偶尔失败，点“重试”即可。</string>
         </dict>
         <dict>
             <key>cell</key>
@@ -88,7 +56,7 @@
             <key>cell</key>
             <string>PSSwitchCell</string>
             <key>label</key>
-            <string>MyMemory（公共免费，按 IP 限额）</string>
+            <string>MyMemory（免密钥，按 IP 限额）</string>
             <key>id</key>
             <string>providerMyMemory</string>
             <key>key</key>
@@ -102,77 +70,11 @@
         </dict>
         <dict>
             <key>cell</key>
-            <string>PSGroupCell</string>
-            <key>label</key>
-            <string>百度翻译开放平台</string>
-            <key>footerText</key>
-            <string>在 fanyi-api.baidu.com 开通「通用文本翻译」后，把 AppID 与密钥填到下面，保存后会自动开启上面的开关。标准版有免费字符额度，国内直连，不依赖任何公共镜像。AppID 与密钥只保存在本机偏好文件中，请求时只发给百度接口。</string>
-        </dict>
-        <dict>
-            <key>cell</key>
-            <string>PSButtonCell</string>
-            <key>label</key>
-            <string>百度 AppID：未填写</string>
-            <key>id</key>
-            <string>btnBaiduAppID</string>
-            <key>action</key>
-            <string>editBaiduAppID:</string>
-        </dict>
-        <dict>
-            <key>cell</key>
-            <string>PSButtonCell</string>
-            <key>label</key>
-            <string>百度密钥：未填写</string>
-            <key>id</key>
-            <string>btnBaiduKey</string>
-            <key>action</key>
-            <string>editBaiduKey:</string>
-        </dict>
-        <dict>
-            <key>cell</key>
-            <string>PSGroupCell</string>
-            <key>label</key>
-            <string>OpenAI 兼容接口</string>
-            <key>footerText</key>
-            <string>任何兼容 /chat/completions 的接口都可用，例如 DeepSeek（https://api.deepseek.com/v1，模型 deepseek-chat）。只接受 https 地址；密钥通过 Authorization 请求头发送，不写进网址或日志。</string>
-        </dict>
-        <dict>
-            <key>cell</key>
-            <string>PSButtonCell</string>
-            <key>label</key>
-            <string>接口地址：https://api.deepseek.com/v1</string>
-            <key>id</key>
-            <string>btnOpenAIBase</string>
-            <key>action</key>
-            <string>editOpenAIBase:</string>
-        </dict>
-        <dict>
-            <key>cell</key>
-            <string>PSButtonCell</string>
-            <key>label</key>
-            <string>接口密钥：未填写</string>
-            <key>id</key>
-            <string>btnOpenAIKey</string>
-            <key>action</key>
-            <string>editOpenAIKey:</string>
-        </dict>
-        <dict>
-            <key>cell</key>
-            <string>PSButtonCell</string>
-            <key>label</key>
-            <string>模型：deepseek-chat</string>
-            <key>id</key>
-            <string>btnOpenAIModel</string>
-            <key>action</key>
-            <string>editOpenAIModel:</string>
-        </dict>
-        <dict>
-            <key>cell</key>
             <string>PSStaticTextCell</string>
             <key>label</key>
             <string>版本</string>
             <key>default</key>
-            <string>0.1.0-beta6</string>
+            <string>0.1.0-beta7</string>
         </dict>
         <dict>
             <key>cell</key>
@@ -180,7 +82,7 @@
             <key>label</key>
             <string>隐私说明</string>
             <key>footerText</key>
-            <string>仅当你在 Sileo 内同意并发起翻译时，正文才会发送至实际被尝试的接口：百度翻译、你填写的 OpenAI 兼容接口、必应翻译公共接口，或 MyMemory 公共接口；你的 IP 地址也会随之暴露给该接口。密钥只保存在本机，不会上传到任何地方。服务方可能保存或复用提交文本，请勿发送敏感内容。关闭服务开关不会撤回已给出的联网同意；长按 Sileo 内“译”按钮可撤回，下一次会重新询问。本设置页不联网，不读取账号、购买凭据，也不处理付款。</string>
+            <string>仅当你在 Sileo 内同意并发起翻译时，正文才会发送至实际被尝试的免费接口：必应翻译公共接口，或 MyMemory 公共接口；你的 IP 地址也会随之暴露给该接口。本插件不收集、不上传任何账号、设备标识或使用记录，也没有任何密钥或付费配置。服务方可能保存或复用提交文本，请勿发送敏感内容。关闭服务开关不会撤回已给出的联网同意；长按 Sileo 内“译”按钮可撤回，下一次会重新询问。本设置页不联网，不读取账号、购买凭据，也不处理付款。</string>
         </dict>
         <dict>
             <key>cell</key>
