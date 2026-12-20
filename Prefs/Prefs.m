@@ -13,6 +13,8 @@
 - (void)setMyMemory:(id)value specifier:(PSSpecifier *)specifier;
 - (id)getBaidu:(PSSpecifier *)specifier;
 - (void)setBaidu:(id)value specifier:(PSSpecifier *)specifier;
+- (id)getBing:(PSSpecifier *)specifier;
+- (void)setBing:(id)value specifier:(PSSpecifier *)specifier;
 - (id)getOpenAI:(PSSpecifier *)specifier;
 - (void)setOpenAI:(id)value specifier:(PSSpecifier *)specifier;
 - (void)editBaiduAppID:(PSSpecifier *)specifier;
@@ -129,6 +131,8 @@ static UISwitch *JBSTFindSwitch(UIView *view) {
 - (void)setMyMemory:(id)value specifier:(PSSpecifier *)specifier { [self setProvider:JBSTranslationProviderMyMemory value:value specifier:specifier label:@"MyMemory"]; }
 - (id)getBaidu:(PSSpecifier *)specifier { (void)specifier; return @(JBSSettingsProviderToggled(JBSTranslationProviderBaidu)); }
 - (void)setBaidu:(id)value specifier:(PSSpecifier *)specifier { [self setProvider:JBSTranslationProviderBaidu value:value specifier:specifier label:@"百度翻译"]; }
+- (id)getBing:(PSSpecifier *)specifier { (void)specifier; return @(JBSSettingsProviderToggled(JBSTranslationProviderBing)); }
+- (void)setBing:(id)value specifier:(PSSpecifier *)specifier { [self setProvider:JBSTranslationProviderBing value:value specifier:specifier label:@"必应翻译"]; }
 - (id)getOpenAI:(PSSpecifier *)specifier { (void)specifier; return @(JBSSettingsProviderToggled(JBSTranslationProviderOpenAICompatible)); }
 - (void)setOpenAI:(id)value specifier:(PSSpecifier *)specifier { [self setProvider:JBSTranslationProviderOpenAICompatible value:value specifier:specifier label:@"OpenAI 兼容接口"]; }
 

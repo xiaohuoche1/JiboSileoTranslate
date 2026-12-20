@@ -57,6 +57,7 @@ static JBSTranslationProviderMask JBSSettingsDecodeProviders(NSDictionary *dict,
     BOOL myMemory=JBSSettingsDecode(dict,@"ProviderMyMemory",YES,&ok);
     BOOL baidu=JBSSettingsDecode(dict,@"ProviderBaidu",YES,&ok);
     BOOL openAI=JBSSettingsDecode(dict,@"ProviderOpenAICompatible",YES,&ok);
+    BOOL bing=JBSSettingsDecode(dict,@"ProviderBing",YES,&ok);
     if (!ok) return 0;
     JBSTranslationProviderMask mask=0;
     if (myMemory) mask|=JBSTranslationProviderMyMemory;
@@ -64,6 +65,8 @@ static JBSTranslationProviderMask JBSSettingsDecodeProviders(NSDictionary *dict,
     // of being attempted (and then blamed) on every translation.
     if (baidu && JBSSettingsBaiduUsable(baiduAppID,baiduKey)) mask|=JBSTranslationProviderBaidu;
     if (openAI && JBSSettingsOpenAIUsable(openAIKey)) mask|=JBSTranslationProviderOpenAICompatible;
+    // Bing needs no credentials: one switch is all it takes.
+    if (bing) mask|=JBSTranslationProviderBing;
     return mask;
 }
 void JBSSettingsReload(void) {
@@ -116,6 +119,7 @@ static NSString *JBSProviderKey(JBSTranslationProviderMask provider) {
         case JBSTranslationProviderMyMemory: return @"ProviderMyMemory";
         case JBSTranslationProviderBaidu: return @"ProviderBaidu";
         case JBSTranslationProviderOpenAICompatible: return @"ProviderOpenAICompatible";
+        case JBSTranslationProviderBing: return @"ProviderBing";
         default: return nil;
     }
 }

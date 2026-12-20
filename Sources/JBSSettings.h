@@ -4,7 +4,8 @@
 typedef NS_OPTIONS(NSUInteger, JBSTranslationProviderMask) {
     JBSTranslationProviderMyMemory = 1u << 0,
     JBSTranslationProviderBaidu = 1u << 1,
-    JBSTranslationProviderOpenAICompatible = 1u << 2
+    JBSTranslationProviderOpenAICompatible = 1u << 2,
+    JBSTranslationProviderBing = 1u << 3
 };
 
 FOUNDATION_EXPORT CFStringRef const JBSSettingsDarwinNotification;

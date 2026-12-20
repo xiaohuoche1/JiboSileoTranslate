@@ -12,6 +12,8 @@ static NSData *JSON(id x) { return [NSJSONSerialization dataWithJSONObject:x opt
 static NSArray *allHosts;
 static NSMutableArray *trace;
 static _Atomic(NSInteger) successIndex;
+static NSString *const JBSBingHost=@"cn.bing.com";
+static _Atomic(BOOL) bingSuccess;
 static _Atomic(BOOL) stalled;
 @interface JBSTranslator (TestConfig)
 - (NSURLSessionConfiguration *)sessionConfiguration;
@@ -30,6 +32,17 @@ static JBSOfflineProtocol *held;
     [self deliver];
 }
 - (void)deliver {
+    if ([self.request.URL.host isEqualToString:JBSBingHost]) {
+        BOOL okB=bingSuccess;
+        NSData *payload; NSString *ctype=@"application/json";
+        if ([self.request.URL.path isEqualToString:@"/translator"]) {
+            NSString *html=@"<html><script>IG:\"129659C8E61D4EBC9142AC270302DC1F\";var params_AbusePreventionHelper = [1797754680492,\"FI_AMbFTQam639sWpb4RgBbJpEJYyjFX\",3600000];</script></html>";
+            payload=[html dataUsingEncoding:NSUTF8StringEncoding]; ctype=@"text/html";
+        } else payload=okB ? JSON(@[@{@"translations":@[@{@"text":@"译文"}],@"detectedLanguage":@{@"language":@"en"}}]) : JSON(@[@{@"statusCode":@400}]);
+        NSHTTPURLResponse *r=[[NSHTTPURLResponse alloc] initWithURL:self.request.URL statusCode:200 HTTPVersion:@"HTTP/1.1" headerFields:@{@"Content-Type":ctype}];
+        [self.client URLProtocol:self didReceiveResponse:r cacheStoragePolicy:NSURLCacheStorageNotAllowed];
+        [self.client URLProtocol:self didLoadData:payload]; [self.client URLProtocolDidFinishLoading:self]; return;
+    }
     NSUInteger i=[allHosts indexOfObject:self.request.URL.host];
     BOOL ok=i!=NSNotFound && (NSInteger)i==successIndex;
     id body=nil;
@@ -53,10 +66,10 @@ static JBSOfflineProtocol *held;
 - (NSURLSessionConfiguration *)sessionConfiguration { NSURLSessionConfiguration *c=NSURLSessionConfiguration.ephemeralSessionConfiguration; c.protocolClasses=@[JBSOfflineProtocol.class]; return c; }
 @end
 static NSArray *Trace(void) { @synchronized(JBSOfflineProtocol.class) { return [trace copy]; } }
-static void Reset(void) { @synchronized(JBSOfflineProtocol.class) { trace=[NSMutableArray new]; held=nil; } stalled=NO; successIndex=-1; }
+static void Reset(void) { @synchronized(JBSOfflineProtocol.class) { trace=[NSMutableArray new]; held=nil; } stalled=NO; successIndex=-1; bingSuccess=NO; }
 static void Pump(void) { NSDate *until=[NSDate dateWithTimeIntervalSinceNow:.05]; while(until.timeIntervalSinceNow>0) [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.002]]; }
 static void Wait(BOOL (^p)(void)) { NSDate *end=[NSDate dateWithTimeIntervalSinceNow:5]; while(!p() && end.timeIntervalSinceNow>0) [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.002]]; CHECK(p()); }
-static void Mask(NSUInteger mask) { for(NSUInteger i=0;i<3;i++) CHECK(JBSSettingsSetTranslationProviderEnabled(1UL<<i,(mask&(1UL<<i))!=0)); }
+static void Mask(NSUInteger mask) { for(NSUInteger i=0;i<4;i++) CHECK(JBSSettingsSetTranslationProviderEnabled(1UL<<i,(mask&(1UL<<i))!=0)); }
 static BOOL Cancelled(NSError *e) { return [e.domain isEqualToString:NSURLErrorDomain] && e.code==NSURLErrorCancelled; }
 int main(void) { @autoreleasepool {
     allHosts=@[@"fanyi-api.baidu.com",@"api.deepseek.com",@"api.mymemory.translated.net"];
@@ -87,6 +100,18 @@ int main(void) { @autoreleasepool {
     CHECK([e.localizedDescription rangeOfString:@"签名"].location!=NSNotFound);
     CHECK(!JBSParseBaiduResponse(JSON(@{@"error_code":@"52003"}),200,&e));
     CHECK([JBSParseOpenAIResponse(JSON(@{@"choices":@[@{@"message":@{@"content":@" 译文\n"}}]}),200,&e) isEqualToString:@"译文"]);
+    NSString *bingHTML=@"<script>IG:\"129659C8E61D4EBC9142AC270302DC1F\";var params_AbusePreventionHelper = [1797754680492,\"FI_AMbFTQam639sWpb4RgBbJpEJYyjFX\",3600000];</script>";
+    NSString *ig=nil,*bk=nil,*bt=nil;
+    CHECK(JBSParseBingPage(bingHTML,&ig,&bk,&bt));
+    CHECK([ig isEqualToString:@"129659C8E61D4EBC9142AC270302DC1F"]);
+    CHECK([bk isEqualToString:@"1797754680492"]);
+    CHECK([bt isEqualToString:@"FI_AMbFTQam639sWpb4RgBbJpEJYyjFX"]);
+    CHECK(!JBSParseBingPage(@"<html><body>no token</body></html>",&ig,&bk,&bt));
+    CHECK(!JBSParseBingPage(nil,&ig,&bk,&bt));
+    CHECK([JBSParseBingResponse(JSON(@[@{@"translations":@[@{@"text":@"你好 &amp; 世界"}]}]),200,&e) isEqualToString:@"你好 & 世界"]);
+    CHECK(!JBSParseBingResponse(JSON(@[@{@"statusCode":@205}]),200,&e) && e.code==205);
+    CHECK(!JBSParseBingResponse(JSON(@[@{@"statusCode":@400}]),200,&e));
+    CHECK(!JBSParseBingResponse(JSON(@{}),200,&e));
     CHECK(!JBSParseOpenAIResponse(JSON(@{@"error":@{@"message":@"invalid api key"}}),401,&e));
     CHECK([e.localizedDescription rangeOfString:@"密钥"].location!=NSNotFound);
     for(NSUInteger mask=0;mask<8;mask++) {
@@ -101,6 +126,20 @@ int main(void) { @autoreleasepool {
         if (![Trace() isEqualToArray:expected]) fprintf(stderr,"mask=%lu trace=%s expected=%s\n",(unsigned long)mask,[[Trace() description] UTF8String],[[expected description] UTF8String]);
         CHECK([Trace() isEqualToArray:expected]);
     }
+    // Bing: one page fetch for the token, then the translation POST.
+    Mask(0); CHECK(JBSSettingsSetTranslationProviderEnabled(JBSTranslationProviderBing,YES)); CHECK(JBSSettingsSetEnabled(YES));
+    CHECK((JBSSettingsTranslationProviders() & JBSTranslationProviderBing)!=0);
+    Reset(); bingSuccess=YES;
+    { JBSSpyTranslator *t=[JBSSpyTranslator new]; __block NSUInteger done=0;
+      [t translateText:@"hello" completion:^(NSString *text,NSError *error){ CHECK(text && !error); CHECK([text isEqualToString:@"译文"]); done++; }];
+      Wait(^BOOL{return done==1;}); Pump();
+      NSArray *hops=Trace(); CHECK(hops.count==2); CHECK([hops[0] isEqualToString:JBSBingHost] && [hops[1] isEqualToString:JBSBingHost]); }
+    Reset(); bingSuccess=NO;
+    { JBSSpyTranslator *t=[JBSSpyTranslator new]; __block NSUInteger done=0;
+      [t translateText:@"hello" completion:^(NSString *text,NSError *error){ CHECK(!text && error); done++; }];
+      Wait(^BOOL{return done==1;}); }
+    Mask(0); Reset();
+
     Mask(7);
     for(NSInteger target=0;target<3;target++) {
         Reset(); successIndex=target; JBSSpyTranslator *t=[JBSSpyTranslator new]; __block NSUInteger done=0;

@@ -1,10 +1,10 @@
-name: JiboSileoTranslate beta4 dual build
+name: JiboSileoTranslate beta5 dual build
 on:
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: jbsileo-beta4-${{ github.ref }}
+  group: jbsileo-beta5-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   build:
@@ -24,7 +24,7 @@ jobs:
           set -euo pipefail
           mkdir -p dist
           python3 Tests/test_contract.py | tee dist/contract-tests.json
-          python3 Tests/test_beta4.py | tee dist/beta4-contract-tests.json
+          python3 Tests/test_beta5.py | tee dist/beta5-contract-tests.json
           xcrun clang -fobjc-arc -Wall -Wextra -Werror -DJBS_SETTINGS_TESTING -framework Foundation -framework CoreFoundation Tests/test_settings.m Sources/JBSSettings.m -o /tmp/test-settings
           /tmp/test-settings | tee dist/settings-tests.json
           xcrun clang -fobjc-arc -fsanitize=undefined -fno-sanitize-recover=all -DJBS_SETTINGS_TESTING -framework Foundation -framework CoreFoundation Tests/test_settings.m Sources/JBSSettings.m -o /tmp/test-settings-u
@@ -71,7 +71,7 @@ jobs:
       - name: Source and honest status
         run: |
           set -euo pipefail
-          git archive --format=zip HEAD > dist/JiboSileoTranslate_0.1.0-beta4_source.zip
+          git archive --format=zip HEAD > dist/JiboSileoTranslate_0.1.0-beta5_source.zip
           cp README.md RESEARCH.md dist/
           git rev-parse HEAD > dist/SOURCE_COMMIT
           printf '%s\n' 'Experimental. No installation/injection or on-device UI test performed. iOS 15.0-17.3.1 / all models is a target, NOT validated compatibility. Requires a jailbreak/runtime capable of loading this tweak in Sileo. Providers: user-supplied Baidu Translate AppID/key, user-supplied OpenAI-compatible endpoint, MyMemory public API (IP quota).' > dist/STATUS.txt
@@ -79,7 +79,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: JiboSileoTranslate-beta4-${{ github.run_id }}-${{ github.run_attempt }}
+          name: JiboSileoTranslate-beta5-${{ github.run_id }}-${{ github.run_attempt }}
           path: dist/
           retention-days: 14
           if-no-files-found: warn

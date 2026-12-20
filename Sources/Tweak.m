@@ -4,13 +4,14 @@
 #import "JBSReader.h"
 #import "JBSPlatform.h"
 #import "JBSSettings.h"
-static NSString *const JBSConsentKey=@"com.jiboteng.sileotranslate.consent.providers.v2";
+static NSString *const JBSConsentKey=@"com.jiboteng.sileotranslate.consent.providers.v3";
 static char JBSStateKey;
 static NSString *JBSProviderSummary(void) {
     JBSTranslationProviderMask mask=JBSSettingsTranslationProviders();
     NSMutableArray *names=[NSMutableArray array];
     if (mask & JBSTranslationProviderBaidu) [names addObject:@"百度翻译开放平台"];
     if (mask & JBSTranslationProviderOpenAICompatible) [names addObject:@"OpenAI 兼容接口（自填地址）"];
+    if (mask & JBSTranslationProviderBing) [names addObject:@"必应翻译公共接口（免密钥）"];
     if (mask & JBSTranslationProviderMyMemory) [names addObject:@"MyMemory 公共接口"];
     if (!names.count) {
         if (JBSSettingsBaiduConfigured() || JBSSettingsOpenAIConfigured()) [names addObject:@"（已配置接口，但对应开关已关闭）"];
@@ -203,7 +204,7 @@ static NSHashTable *JBSStates;
 - (void)options:(UILongPressGestureRecognizer *)gesture {
     if (gesture.state!=UIGestureRecognizerStateBegan) return;
     [NSUserDefaults.standardUserDefaults removeObjectForKey:JBSConsentKey];
-    [self showMessage:@"已撤回所有翻译服务的联网同意，下次翻译会重新询问。\n\n季伯 sileo 翻译 0.1.0-beta4\n当前为原生正文中文阅读面板，不会改动购买或安装按钮。" ];
+    [self showMessage:@"已撤回所有翻译服务的联网同意，下次翻译会重新询问。\n\n季伯 sileo 翻译 0.1.0-beta5\n当前为原生正文中文阅读面板，不会改动购买或安装按钮。" ];
 }
 @end
 static void (*JBSOriginalLayout)(id,SEL);
