@@ -69,7 +69,7 @@ with tempfile.TemporaryDirectory() as td:
  assert run('dpkg-deb','-f',out,'Architecture').strip()=={'rootless':'iphoneos-arm64','roothide':'iphoneos-arm64e'}[scheme]
  assert run('dpkg-deb','-f',out,'Name').strip()=='季伯 sileo 翻译'
  assert run('dpkg-deb','-f',out,'Package').strip()=='com.jiboteng.sileotranslate'
- assert run('dpkg-deb','-f',out,'Version').strip()=='0.1.0-beta3'
+ assert run('dpkg-deb','-f',out,'Version').strip()=='0.1.0-beta4'
  data=subprocess.check_output(['dpkg-deb','--fsys-tarfile',out])
  with tarfile.open(fileobj=io.BytesIO(data),mode='r:') as tar:
   for member in tar:
