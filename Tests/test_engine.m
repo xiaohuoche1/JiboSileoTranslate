@@ -93,7 +93,11 @@ int main(void) { @autoreleasepool {
         Mask(mask); Reset(); JBSSpyTranslator *t=[JBSSpyTranslator new]; __block NSUInteger done=0;
         [t translateText:@"all fail" completion:^(NSString *text,NSError *error){ CHECK(!text && error); done++; }];
         Wait(^BOOL{return done==1;}); Pump(); CHECK(done==1);
-        NSMutableArray *expected=[NSMutableArray new]; for(NSUInteger i=0;i<3;i++) if(mask&(1UL<<i)) [expected addObject:allHosts[i]];
+        // Bit 0 = MyMemory, bit 1 = Baidu, bit 2 = OpenAI-compatible; keep the
+        // expectation in the engine's fixed Baidu -> OpenAI -> MyMemory order.
+        NSArray *bitHosts=@[@"api.mymemory.translated.net",@"fanyi-api.baidu.com",@"api.deepseek.com"];
+        NSMutableArray *expected=[NSMutableArray new];
+        for (NSString *host in allHosts) if ((mask & (1UL<<[bitHosts indexOfObject:host]))!=0) [expected addObject:host];
         if (![Trace() isEqualToArray:expected]) fprintf(stderr,"mask=%lu trace=%s expected=%s\n",(unsigned long)mask,[[Trace() description] UTF8String],[[expected description] UTF8String]);
         CHECK([Trace() isEqualToArray:expected]);
     }
