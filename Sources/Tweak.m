@@ -4,15 +4,18 @@
 #import "JBSReader.h"
 #import "JBSPlatform.h"
 #import "JBSSettings.h"
-static NSString *const JBSConsentKey=@"com.jiboteng.sileotranslate.consent.providers.v1";
+static NSString *const JBSConsentKey=@"com.jiboteng.sileotranslate.consent.providers.v2";
 static char JBSStateKey;
 static NSString *JBSProviderSummary(void) {
     JBSTranslationProviderMask mask=JBSSettingsTranslationProviders();
     NSMutableArray *names=[NSMutableArray array];
-    if (mask & JBSTranslationProviderMyMemory) [names addObject:@"MyMemory"];
-    if (mask & JBSTranslationProviderGoogle) [names addObject:@"Google Translate 公共接口"];
-    if (mask & JBSTranslationProviderLibreTranslateAstian) [names addObject:@"LibreTranslate astian 公共实例"];
-    if (mask & JBSTranslationProviderLibreTranslateDE) [names addObject:@"LibreTranslate 德国公共实例"];
+    if (mask & JBSTranslationProviderBaidu) [names addObject:@"百度翻译开放平台"];
+    if (mask & JBSTranslationProviderOpenAICompatible) [names addObject:@"OpenAI 兼容接口（自填地址）"];
+    if (mask & JBSTranslationProviderMyMemory) [names addObject:@"MyMemory 公共接口"];
+    if (!names.count) {
+        if (JBSSettingsBaiduConfigured() || JBSSettingsOpenAIConfigured()) [names addObject:@"（已配置接口，但对应开关已关闭）"];
+        else [names addObject:@"（尚未配置任何可用服务）"];
+    }
     return [names componentsJoinedByString:@"、"];
 }
 static BOOL JBSNamed(id object,NSString *name) {
@@ -171,11 +174,11 @@ static NSHashTable *JBSStates;
     if ([text lengthOfBytesUsingEncoding:NSUTF8StringEncoding]>10000) { [self showMessage:@"当前正文超过 10000 字节。首版暂不支持超长页面，未发送文字。" ]; return; }
     NSUInteger providerMask=JBSSettingsTranslationProviders();
     NSString *operationToken=[JBSSettingsDisableToken() copy];
-    if (!providerMask) { [self showMessage:@"请先在设置中至少开启一个翻译服务；当前未发送任何文字。" ]; return; }
+    if (!providerMask) { [self showMessage:@"当前没有可用翻译服务：请在设置中填写百度翻译 AppID/密钥，或 OpenAI 兼容接口的地址与密钥后再点“译”。未发送任何文字。"]; return; }
     id granted=[NSUserDefaults.standardUserDefaults objectForKey:JBSConsentKey];
     if ([granted respondsToSelector:@selector(unsignedIntegerValue)] && [granted unsignedIntegerValue]==providerMask) { [self openReader:text providers:providerMask controlToken:operationToken]; return; }
     NSString *providers=JBSProviderSummary();
-    NSString *consentMessage=[NSString stringWithFormat:@"当前启用服务：%@\n\n详情/更新日志正文及你的 IP 地址只会发送至实际被尝试的第三方服务。前一个服务失败时才会按顺序尝试下一个；服务方可能保存或复用提交文本，请勿发送敏感内容。\n\n不会读取账号、购买凭据或其他页面；仅翻译原生正文，不含图片。长按“译”可撤回所有服务的联网同意。",providers];
+    NSString *consentMessage=[NSString stringWithFormat:@"当前启用服务：%@\n\n详情/更新日志正文只会发送至实际被尝试的翻译服务。前一个服务失败时才会按顺序尝试下一个；密钥只保存在本机，仅以请求头的形式发给对应接口。服务方可能保存或复用提交文本，请勿发送敏感内容。\n\n不会读取账号、购买凭据或其他页面；仅翻译原生正文，不含图片。长按“译”可撤回所有服务的联网同意。",providers];
     UIAlertController *alert=[UIAlertController alertControllerWithTitle:@"允许联网翻译？" message:consentMessage preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
     __weak typeof(self) weakSelf=self;
@@ -200,7 +203,7 @@ static NSHashTable *JBSStates;
 - (void)options:(UILongPressGestureRecognizer *)gesture {
     if (gesture.state!=UIGestureRecognizerStateBegan) return;
     [NSUserDefaults.standardUserDefaults removeObjectForKey:JBSConsentKey];
-    [self showMessage:@"已撤回所有翻译服务的联网同意，下次翻译会重新询问。\n\n季伯 sileo 翻译 0.1.0-beta3\n当前为原生正文中文阅读面板，不会改动购买或安装按钮。" ];
+    [self showMessage:@"已撤回所有翻译服务的联网同意，下次翻译会重新询问。\n\n季伯 sileo 翻译 0.1.0-beta4\n当前为原生正文中文阅读面板，不会改动购买或安装按钮。" ];
 }
 @end
 static void (*JBSOriginalLayout)(id,SEL);

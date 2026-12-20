@@ -191,14 +191,14 @@ int main(int argc, const char *argv[]) { @autoreleasepool {
     // A provider OFF/ON round trip must rotate and retain the durable token,
     // even if the consumer observes only the final enabled provider mask.
     NSString *beforeProviderToggle=[JBSSettingsDisableToken() copy];
-    CHECK(JBSSettingsSetTranslationProviderEnabled(JBSTranslationProviderGoogle,NO));
+    CHECK(JBSSettingsSetTranslationProviderEnabled(JBSTranslationProviderMyMemory,NO));
     NSString *providerOffToken=[JBSSettingsDisableToken() copy];
     CHECK(providerOffToken.length>0 && ![beforeProviderToggle isEqualToString:providerOffToken]);
-    CHECK((JBSSettingsTranslationProviders() & JBSTranslationProviderGoogle)==0);
-    CHECK(JBSSettingsSetTranslationProviderEnabled(JBSTranslationProviderGoogle,YES));
-    CHECK((JBSSettingsTranslationProviders() & JBSTranslationProviderGoogle)!=0);
+    CHECK((JBSSettingsTranslationProviders() & JBSTranslationProviderMyMemory)==0);
+    CHECK(JBSSettingsSetTranslationProviderEnabled(JBSTranslationProviderMyMemory,YES));
+    CHECK((JBSSettingsTranslationProviders() & JBSTranslationProviderMyMemory)!=0);
     CHECK([JBSSettingsDisableToken() isEqualToString:providerOffToken]);
-    CHECK(JBSSettingsSetTranslationProviderEnabled(JBSTranslationProviderGoogle,YES));
+    CHECK(JBSSettingsSetTranslationProviderEnabled(JBSTranslationProviderMyMemory,YES));
     CHECK([JBSSettingsDisableToken() isEqualToString:providerOffToken]);
     RunChild(executable, @"--child-probe", YES);
     JBSSettingsReload();

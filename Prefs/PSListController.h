@@ -7,6 +7,7 @@
 // framework; do not redeclare private ivars or ship a replacement framework.
 @interface PSSpecifier : NSObject
 - (id)propertyForKey:(NSString *)key;
+- (void)setProperty:(id)value forKey:(NSString *)key;
 @end
 
 @interface PSViewController : UIViewController

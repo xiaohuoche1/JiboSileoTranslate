@@ -10,7 +10,7 @@
             <key>cell</key>
             <string>PSGroupCell</string>
             <key>footerText</key>
-            <string>关闭后将移除 Sileo 中的“译”按钮并取消当前翻译，不会清除已保存的隐私同意。更改后请完全退出并重新打开 Sileo，以确保生效。</string>
+            <string>关闭后将移除 Sileo 中的“译”按钮并取消当前翻译，不会清除已保存的隐私同意，也不会删除已填写的接口密钥。更改后请完全退出并重新打开 Sileo，以确保生效。</string>
         </dict>
         <dict>
             <key>cell</key>
@@ -34,13 +34,45 @@
             <key>label</key>
             <string>翻译服务（按顺序回退）</string>
             <key>footerText</key>
-            <string>当前正文翻译失败时，会按下面固定顺序尝试下一个已开启服务：MyMemory → Google Translate → LibreTranslate astian → LibreTranslate 德国实例。关闭全部服务后不会发起网络请求。公共接口可能随时限流、变更或不可用。</string>
+            <string>固定顺序：百度翻译 → OpenAI 兼容接口 → MyMemory。某个服务失败时才尝试下一个；没有填写密钥的服务会直接跳过，不会被计为“已尝试”。公共免费接口按 IP 限流，国内网络建议填自己的密钥。</string>
         </dict>
         <dict>
             <key>cell</key>
             <string>PSSwitchCell</string>
             <key>label</key>
-            <string>MyMemory</string>
+            <string>百度翻译（需 AppID + 密钥）</string>
+            <key>id</key>
+            <string>providerBaidu</string>
+            <key>key</key>
+            <string>ProviderBaidu</string>
+            <key>default</key>
+            <true/>
+            <key>get</key>
+            <string>getBaidu:</string>
+            <key>set</key>
+            <string>setBaidu:specifier:</string>
+        </dict>
+        <dict>
+            <key>cell</key>
+            <string>PSSwitchCell</string>
+            <key>label</key>
+            <string>OpenAI 兼容接口（需密钥）</string>
+            <key>id</key>
+            <string>providerOpenAI</string>
+            <key>key</key>
+            <string>ProviderOpenAICompatible</string>
+            <key>default</key>
+            <true/>
+            <key>get</key>
+            <string>getOpenAI:</string>
+            <key>set</key>
+            <string>setOpenAI:specifier:</string>
+        </dict>
+        <dict>
+            <key>cell</key>
+            <string>PSSwitchCell</string>
+            <key>label</key>
+            <string>MyMemory（公共免费，按 IP 限额）</string>
             <key>id</key>
             <string>providerMyMemory</string>
             <key>key</key>
@@ -54,51 +86,69 @@
         </dict>
         <dict>
             <key>cell</key>
-            <string>PSSwitchCell</string>
+            <string>PSGroupCell</string>
             <key>label</key>
-            <string>Google Translate（公共接口）</string>
-            <key>id</key>
-            <string>providerGoogle</string>
-            <key>key</key>
-            <string>ProviderGoogle</string>
-            <key>default</key>
-            <true/>
-            <key>get</key>
-            <string>getGoogle:</string>
-            <key>set</key>
-            <string>setGoogle:specifier:</string>
+            <string>百度翻译开放平台</string>
+            <key>footerText</key>
+            <string>在 fanyi-api.baidu.com 开通「通用文本翻译」后，把 AppID 与密钥填到下面，保存后会自动开启上面的开关。标准版有免费字符额度，国内直连，不依赖任何公共镜像。AppID 与密钥只保存在本机偏好文件中，请求时只发给百度接口。</string>
         </dict>
         <dict>
             <key>cell</key>
-            <string>PSSwitchCell</string>
+            <string>PSButtonCell</string>
             <key>label</key>
-            <string>LibreTranslate（astian 公共实例）</string>
+            <string>百度 AppID：未填写</string>
             <key>id</key>
-            <string>providerLibreTranslateAstian</string>
-            <key>key</key>
-            <string>ProviderLibreTranslateAstian</string>
-            <key>default</key>
-            <true/>
-            <key>get</key>
-            <string>getLibreTranslateAstian:</string>
-            <key>set</key>
-            <string>setLibreTranslateAstian:specifier:</string>
+            <string>btnBaiduAppID</string>
+            <key>action</key>
+            <string>editBaiduAppID:</string>
         </dict>
         <dict>
             <key>cell</key>
-            <string>PSSwitchCell</string>
+            <string>PSButtonCell</string>
             <key>label</key>
-            <string>LibreTranslate（德国公共实例）</string>
+            <string>百度密钥：未填写</string>
             <key>id</key>
-            <string>providerLibreTranslateDE</string>
-            <key>key</key>
-            <string>ProviderLibreTranslateDE</string>
-            <key>default</key>
-            <true/>
-            <key>get</key>
-            <string>getLibreTranslateDE:</string>
-            <key>set</key>
-            <string>setLibreTranslateDE:specifier:</string>
+            <string>btnBaiduKey</string>
+            <key>action</key>
+            <string>editBaiduKey:</string>
+        </dict>
+        <dict>
+            <key>cell</key>
+            <string>PSGroupCell</string>
+            <key>label</key>
+            <string>OpenAI 兼容接口</string>
+            <key>footerText</key>
+            <string>任何兼容 /chat/completions 的接口都可用，例如 DeepSeek（https://api.deepseek.com/v1，模型 deepseek-chat）。只接受 https 地址；密钥通过 Authorization 请求头发送，不写进网址或日志。</string>
+        </dict>
+        <dict>
+            <key>cell</key>
+            <string>PSButtonCell</string>
+            <key>label</key>
+            <string>接口地址：https://api.deepseek.com/v1</string>
+            <key>id</key>
+            <string>btnOpenAIBase</string>
+            <key>action</key>
+            <string>editOpenAIBase:</string>
+        </dict>
+        <dict>
+            <key>cell</key>
+            <string>PSButtonCell</string>
+            <key>label</key>
+            <string>接口密钥：未填写</string>
+            <key>id</key>
+            <string>btnOpenAIKey</string>
+            <key>action</key>
+            <string>editOpenAIKey:</string>
+        </dict>
+        <dict>
+            <key>cell</key>
+            <string>PSButtonCell</string>
+            <key>label</key>
+            <string>模型：deepseek-chat</string>
+            <key>id</key>
+            <string>btnOpenAIModel</string>
+            <key>action</key>
+            <string>editOpenAIModel:</string>
         </dict>
         <dict>
             <key>cell</key>
@@ -106,7 +156,7 @@
             <key>label</key>
             <string>版本</string>
             <key>default</key>
-            <string>0.1.0-beta3</string>
+            <string>0.1.0-beta4</string>
         </dict>
         <dict>
             <key>cell</key>
@@ -114,7 +164,7 @@
             <key>label</key>
             <string>隐私说明</string>
             <key>footerText</key>
-            <string>仅当你在 Sileo 内同意并发起翻译时，正文及你的 IP 地址会发送至实际被尝试的第三方服务：MyMemory、Google Translate 公共接口、LibreTranslate astian 或德国公共实例。只有前一个服务失败时才会尝试下一个；服务方可能保存或复用提交文本，请勿发送敏感内容。关闭服务开关不会撤回已给出的联网同意；长按 Sileo 内“译”按钮可撤回，下一次会重新询问。本设置页不联网，不读取账号、购买凭据，也不处理付款。</string>
+            <string>仅当你在 Sileo 内同意并发起翻译时，正文才会发送至实际被尝试的接口：百度翻译、你填写的 OpenAI 兼容接口，或 MyMemory 公共接口；你的 IP 地址也会随之暴露给该接口。密钥只保存在本机，不会上传到任何地方。服务方可能保存或复用提交文本，请勿发送敏感内容。关闭服务开关不会撤回已给出的联网同意；长按 Sileo 内“译”按钮可撤回，下一次会重新询问。本设置页不联网，不读取账号、购买凭据，也不处理付款。</string>
         </dict>
         <dict>
             <key>cell</key>

@@ -28,15 +28,18 @@ def verify_bundle(root):
  assert entry['icon']=='JBSTIcon-v2.png'
  spec=plistlib.loads((bundle/'Root.plist').read_bytes())
  switch=[s for s in spec['items'] if s.get('cell')=='PSSwitchCell']
- assert len(switch)==5
- assert {s.get('key') for s in switch}=={'Enabled','ProviderMyMemory','ProviderGoogle','ProviderLibreTranslateAstian','ProviderLibreTranslateDE'}
+ assert len(switch)==4
+ assert {s.get('key') for s in switch}=={'Enabled','ProviderBaidu','ProviderOpenAICompatible','ProviderMyMemory'}
+ buttons=[s for s in spec['items'] if s.get('cell')=='PSButtonCell']
+ assert len(buttons)==5
+ assert all(b.get('action','').endswith(':') for b in buttons)
  for name,size in [('JBSTIcon-v2.png',29),('JBSTIcon-v2@2x.png',58),('JBSTIcon-v2@3x.png',87)]:
   icon=(bundle/name).read_bytes()
   assert icon==(entrydir/name).read_bytes()==(Path('Prefs/Resources')/name).read_bytes()
   assert icon[:8]==b'\x89PNG\r\n\x1a\n' and int.from_bytes(icon[16:20],'big')==size and int.from_bytes(icon[20:24],'big')==size
  assert not list(root.rglob('Preferences.framework')),'declaration stub must not ship'
 packages=list(Path('packages').glob('*.deb')); assert len(packages)==1,packages
-out=Path('dist')/f'JiboSileoTranslate_0.1.0-beta3_{scheme}.deb';out.parent.mkdir(exist_ok=True)
+out=Path('dist')/f'JiboSileoTranslate_0.1.0-beta4_{scheme}.deb';out.parent.mkdir(exist_ok=True)
 with tempfile.TemporaryDirectory() as td:
  run('dpkg-deb','-R',packages[0],td)
  root=Path(td)/('var/jb' if scheme=='rootless' else '')
