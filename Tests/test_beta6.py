@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static beta5 contracts; no device or live translation requests.
+"""Static beta6 contracts; no device or live translation requests.
 
 Pins the wire-level facts that matter for a mainland-China network:
   * four providers, and the dead public mirrors stay gone
@@ -55,6 +55,13 @@ assert "params_AbusePreventionHelper" in engine
 assert "code==205" in engine and "bingRetried" in engine
 assert "JBSParseBingResponse" in header
 
+# One request per chunk is what keeps free endpoints alive: the budget is per
+# provider, and the slice never splits a composed character.
+assert "JBSProviderByteLimit" in engine and "JBSChunkAt" in engine
+assert "case JBSTranslationProviderMyMemory: return 450;" in engine
+assert "case JBSTranslationProviderBing: return 900;" in engine
+assert "default: return 1800;" in engine
+
 # Credentials handling.
 assert "Authorization" in engine and "Bearer %@" in engine
 assert "JBSParseBaiduSign" in header and "CC_MD5" in engine
@@ -86,13 +93,13 @@ for row in buttons:
     assert action.split(":")[0] in prefs, action
     assert row["id"] in prefs, row["id"]
 body = "\n".join(value for row in root["items"] for value in row.values() if isinstance(value, str))
-for text in ("0.1.0-beta5", "百度", "fanyi-api.baidu.com", "必应", "Authorization", "https"):
+for text in ("0.1.0-beta6", "百度", "fanyi-api.baidu.com", "必应", "Authorization", "https"):
     assert text in body, text
 
 # Version and build wiring.
-assert "Version: 0.1.0-beta5" in control
-assert "test_beta5.py" in build
+assert "Version: 0.1.0-beta6" in control
+assert "test_beta6.py" in build
 assert "test_beta4.py" not in build and "test_beta3.py" not in build
-assert "JiboSileoTranslate_0.1.0-beta5_source.zip" in build
+assert "JiboSileoTranslate_0.1.0-beta6_source.zip" in build
 
-print('{"beta5_static_contracts":true,"device_tested":false,"live_network":false}')
+print('{"beta6_static_contracts":true,"device_tested":false,"live_network":false}')

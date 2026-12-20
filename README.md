@@ -1,6 +1,6 @@
-# 季伯 sileo 翻译 · 0.1.0-beta5
+# 季伯 sileo 翻译 · 0.1.0-beta6
 
-实验版本：beta5 在 beta4「自带密钥」通道之上，补了一条**免密钥、国内可直连**的必应翻译通道，开箱即用；MyMemory 仅兜底。尚未在目标设备安装、注入或实测；iOS 15.0–17.3.1 / 全系列机型是适配目标，不是已验证兼容性声明。
+实验版本：beta6 主打**完全免费、开箱即用**——免密钥的必应通道作为默认主力，不填任何密钥也能翻译；百度/OpenAI 兼容接口是可选加速项，MyMemory 仅兜底。尚未在目标设备安装、注入或实测；iOS 15.0–17.3.1 / 全系列机型是适配目标，不是已验证兼容性声明。
 
 ## 为什么 beta3 翻不出来
 
@@ -29,7 +29,9 @@ beta3 依赖四个无密钥公共接口，实测（中国大陆网络）全部�
 - 在 Sileo 原生详情页价格/获取按钮左侧插入 40pt「译」按钮。
 - 点击后读取当前已加载的原生详情或更新日志，打开独立中文阅读面板。
 - 面板可切换中文/原文、复制文字、取消和重试；不会改动购买、安装、账号或支付。
-- 正文最多 10000 UTF-8 字节，每段最多 450 UTF-8 字节；不支持图片文字、视频、外部网页或尚未加载的正文。
+- 正文最多 10000 UTF-8 字节。分段按服务上限自适应：MyMemory 450、必应 900、百度/OpenAI 1800 UTF-8 字节，尽量在空白处断开，减少请求次数（免费接口最怕的就是请求太多）。
+- 网络瞬断会静默重发一次；必应页面令牌失效（statusCode 205）会重新取一次令牌。
+- 不支持图片文字、视频、外部网页或尚未加载的正文。
 - 翻译结果是机器翻译，系统版本和兼容说明必须核对原文。
 
 ## 隐私
@@ -40,8 +42,8 @@ beta3 依赖四个无密钥公共接口，实测（中国大陆网络）全部�
 
 ## 安装目标
 
-- 无根（Dopamine）：`JiboSileoTranslate-0.1.0-beta5-test-rootless.deb`，iphoneos-arm64。
-- 隐根（RootHide）：`JiboSileoTranslate-0.1.0-beta5-test-roothide.deb`，iphoneos-arm64e。
+- 无根（Dopamine）：`JiboSileoTranslate-0.1.0-beta6-test-rootless.deb`，iphoneos-arm64。
+- 隐根（RootHide）：`JiboSileoTranslate-0.1.0-beta6-test-roothide.deb`，iphoneos-arm64e。
 - 目标 Bundle ID：`org.coolstar.SileoStore`；依赖 PreferenceLoader 和可加载 tweak 的越狱环境。
 - 两个包只能按现有环境选择一个。安装后请完全退出并重新打开 Sileo。
 - 如遇冲突或闪退，进入安全模式卸载 `com.jiboteng.sileotranslate`。本项目不提供越狱能力，也没有 rootful 包。
@@ -55,4 +57,4 @@ make clean package THEOS_PACKAGE_SCHEME=rootless THEOS_PACKAGE_DEBUG=0
 make clean package THEOS_PACKAGE_SCHEME=roothide THEOS_PACKAGE_DEBUG=0
 ```
 
-GitHub Actions 使用 macos-15-intel、Apple SDK 和固定 RootHide Theos。构建前执行 Python 静态契约（beta5）、Foundation 离线设置测试、Unicode 分段/百度签名/必应令牌与响应解析/回退/取消测试及 UBSan；构建后执行 Apple strict 签名、双架构、部署版本、设置资源、路径和重包字节校验。离线测试不等于真机 UI、不同 Sileo 版本或实际网络可用性证明。
+GitHub Actions 使用 macos-15-intel、Apple SDK 和固定 RootHide Theos。构建前执行 Python 静态契约（beta6）、Foundation 离线设置测试、Unicode 分段/百度签名/必应令牌与响应解析/回退/取消测试及 UBSan；构建后执行 Apple strict 签名、双架构、部署版本、设置资源、路径和重包字节校验。离线测试不等于真机 UI、不同 Sileo 版本或实际网络可用性证明。

@@ -34,7 +34,7 @@
             <key>label</key>
             <string>翻译服务（按顺序回退）</string>
             <key>footerText</key>
-            <string>固定顺序：百度翻译 → OpenAI 兼容接口 → 必应翻译（免密钥）→ MyMemory。某个服务失败时才尝试下一个；没有填写密钥的服务会直接跳过，不会被计为“已尝试”。必应走的是网页同款接口，国内可直连，无需注册；公共接口均有频率限制，量大时建议填自己的密钥。</string>
+            <string>固定顺序：百度翻译 → OpenAI 兼容接口 → 必应翻译（免密钥）→ MyMemory。某个服务失败时才尝试下一个；没有填写密钥的服务会直接跳过，不会被计为“已尝试”。必应走的是网页同款接口，国内可直连、无需注册，装好就能翻；不填任何密钥也完全可用。公共接口均有频率限制，翻整页长文时若偶尔失败，点“重试”即可，或再填自己的密钥提速。</string>
         </dict>
         <dict>
             <key>cell</key>
@@ -172,7 +172,7 @@
             <key>label</key>
             <string>版本</string>
             <key>default</key>
-            <string>0.1.0-beta5</string>
+            <string>0.1.0-beta6</string>
         </dict>
         <dict>
             <key>cell</key>

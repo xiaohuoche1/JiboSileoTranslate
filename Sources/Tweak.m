@@ -204,7 +204,7 @@ static NSHashTable *JBSStates;
 - (void)options:(UILongPressGestureRecognizer *)gesture {
     if (gesture.state!=UIGestureRecognizerStateBegan) return;
     [NSUserDefaults.standardUserDefaults removeObjectForKey:JBSConsentKey];
-    [self showMessage:@"已撤回所有翻译服务的联网同意，下次翻译会重新询问。\n\n季伯 sileo 翻译 0.1.0-beta5\n当前为原生正文中文阅读面板，不会改动购买或安装按钮。" ];
+    [self showMessage:@"已撤回所有翻译服务的联网同意，下次翻译会重新询问。\n\n季伯 sileo 翻译 0.1.0-beta6\n当前为原生正文中文阅读面板，不会改动购买或安装按钮。" ];
 }
 @end
 static void (*JBSOriginalLayout)(id,SEL);

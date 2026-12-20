@@ -195,19 +195,46 @@ static NSURL *JBSOpenAIEndpoint(NSString *base) {
     if (!components || !components.host.length || components.user.length || components.password.length || components.fragment.length) return nil;
     return components.URL;
 }
+/// Per-provider byte budget for one request: even a free channel should not be
+/// asked 25 times for one page, because that is what trips rate limits.
+static NSUInteger JBSProviderByteLimit(JBSTranslationProviderMask provider) {
+    switch (provider) {
+        case JBSTranslationProviderMyMemory: return 450;   // hard 500-byte cap
+        case JBSTranslationProviderBing: return 900;       // ~1000 character cap
+        default: return 1800;                              // Baidu 6000 / LLM context
+    }
+}
+/// Slice one chunk at a composed-character boundary, preferring a whitespace
+/// break once 3/4 of the budget is used so a sentence is not cut mid-word.
+static NSString *JBSChunkAt(NSString *text, NSUInteger offset, NSUInteger limit, NSUInteger *next) {
+    if (![text isKindOfClass:NSString.class] || offset>=text.length || limit<1) return nil;
+    NSUInteger i=offset, bytes=0;
+    while (i<text.length) {
+        NSRange range=[text rangeOfComposedCharacterSequenceAtIndex:i];
+        NSString *unit=[text substringWithRange:range];
+        NSUInteger size=[unit lengthOfBytesUsingEncoding:NSUTF8StringEncoding];
+        if (size>limit) return nil;
+        if (bytes+size>limit) break;
+        i=NSMaxRange(range); bytes+=size;
+        if (bytes>=limit*3/4 && [NSCharacterSet.whitespaceAndNewlineCharacterSet characterIsMember:[text characterAtIndex:range.location]]) break;
+    }
+    if (i<=offset) return nil;
+    if (next) *next=i;
+    return [text substringWithRange:NSMakeRange(offset,i-offset)];
+}
 @interface JBSTranslator () <NSURLSessionTaskDelegate>
 @property(nonatomic,strong) NSURLSession *session;
 @property(nonatomic,strong) NSURLSessionDataTask *task;
 @property(nonatomic,strong) NSCache<NSString *,NSString *> *cache;
 @property(nonatomic,copy) void (^completion)(NSString *,NSError *);
-@property(nonatomic,copy) NSArray<NSString *> *chunks;
+@property(nonatomic,copy) NSString *source;
+@property(nonatomic) NSUInteger offset;
 @property(nonatomic,strong) NSMutableArray<NSString *> *results;
 @property(nonatomic,copy) NSArray<NSNumber *> *providers;
 @property(nonatomic,strong) NSError *lastError;
 @property(nonatomic) JBSTranslationProviderMask failedProviders;
 @property(nonatomic) BOOL noKeyedProvider;
 @property(nonatomic) NSUInteger generation;
-@property(nonatomic) NSUInteger index;
 @property(nonatomic) NSUInteger providerIndex;
 /// Baidu standard edition allows 1 QPS; keep a small gap between chunks so a
 /// long depiction does not turn into 54003 "访问频率受限".
@@ -219,6 +246,7 @@ static NSURL *JBSOpenAIEndpoint(NSString *base) {
 @property(nonatomic,copy) NSString *bingIG;
 @property(nonatomic) NSTimeInterval bingTokenTime;
 @property(nonatomic) BOOL bingRetried;
+@property(nonatomic) BOOL requestRetried;
 @property(nonatomic) JBSTranslationProviderMask policyProviders;
 @property(nonatomic,copy) NSString *policyToken;
 @end
@@ -232,7 +260,7 @@ static NSURL *JBSOpenAIEndpoint(NSString *base) {
 - (instancetype)init { if ((self=[super init])) { _cache=[NSCache new]; _cache.countLimit=128; _cache.totalCostLimit=524288; } return self; }
 - (void)finish:(NSString *)text error:(NSError *)error {
     NSAssert(NSThread.isMainThread,@"main queue required"); void (^done)(NSString *,NSError *)=self.completion; self.completion=nil;
-    self.task=nil; [self.session invalidateAndCancel]; self.session=nil; self.chunks=nil; self.results=nil; self.providers=nil; self.lastError=nil; self.failedProviders=0;
+    self.task=nil; [self.session invalidateAndCancel]; self.session=nil; self.source=nil; self.results=nil; self.providers=nil; self.lastError=nil; self.failedProviders=0;
     if (done) dispatch_async(dispatch_get_main_queue(),^{ done(text,error); });
 }
 - (void)cancel { if (!NSThread.isMainThread) { dispatch_async(dispatch_get_main_queue(),^{ [self cancel]; }); return; } self.generation++; [self finish:nil error:[NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorCancelled userInfo:nil]]; }
@@ -335,6 +363,7 @@ static NSURL *JBSOpenAIEndpoint(NSString *base) {
 - (void)nextRequest {
     if (!self.completion) return;
     if (![self policyStillValid]) { [self cancel]; return; }
+    if (self.offset>=self.source.length) { [self finish:[self.results componentsJoinedByString:@""] error:nil]; return; }
     while (self.providerIndex<self.providers.count && (self.failedProviders & self.providers[self.providerIndex].unsignedIntegerValue)) self.providerIndex++;
     if (self.providerIndex>=self.providers.count) {
         NSError *error=self.lastError ?: JBSError(-2,@"没有可用的翻译服务。");
@@ -342,8 +371,15 @@ static NSURL *JBSOpenAIEndpoint(NSString *base) {
         if (self.noKeyedProvider) error=JBSError(error.code,[NSString stringWithFormat:@"%@\n\n当前只启用了公共免费接口。可在设置里填写「百度翻译开放平台」的 AppID/密钥，或「OpenAI 兼容接口」的密钥，国内网络下更稳定。",error.localizedDescription]);
         [self finish:nil error:error]; return;
     }
-    JBSTranslationProviderMask provider=self.providers[self.providerIndex].unsignedIntegerValue; NSString *chunk=self.chunks[self.index]; NSString *cached=[self.cache objectForKey:[self cacheKey:provider chunk:chunk]];
-    if (cached) { [self.results addObject:cached]; self.index++; self.providerIndex=0; self.lastError=nil; [self next]; return; }
+    JBSTranslationProviderMask provider=self.providers[self.providerIndex].unsignedIntegerValue;
+    NSUInteger nextOffset=self.offset;
+    NSString *chunk=JBSChunkAt(self.source,self.offset,JBSProviderByteLimit(provider),&nextOffset);
+    if (!chunk.length) { self.failedProviders|=provider; self.lastError=JBSError(8,@"正文分段失败，请翻译较短的详情页。"); self.providerIndex++; [self nextRequest]; return; }
+    // Punctuation-only runs cost a request and come back unchanged: keep them.
+    NSCharacterSet *letters=[NSCharacterSet characterSetWithCharactersInString:@"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"];
+    if ([chunk rangeOfCharacterFromSet:letters].location==NSNotFound) { [self.results addObject:chunk]; self.offset=nextOffset; self.providerIndex=0; [self nextRequest]; return; }
+    NSString *cached=[self.cache objectForKey:[self cacheKey:provider chunk:chunk]];
+    if (cached) { [self.results addObject:cached]; self.offset=nextOffset; self.providerIndex=0; self.lastError=nil; [self nextRequest]; return; }
     if (provider==JBSTranslationProviderBaidu && self.lastBaiduRequestTime>0) {
         NSTimeInterval wait=1.05-(NSDate.date.timeIntervalSince1970-self.lastBaiduRequestTime);
         if (wait>0) {
@@ -369,13 +405,18 @@ static NSURL *JBSOpenAIEndpoint(NSString *base) {
                 s.bingRetried=YES; s.bingKey=nil; s.bingToken=nil; s.bingIG=nil; s.bingTokenTime=0;
                 [s nextRequest]; return;
             }
-            if (!translated) { s.failedProviders|=provider; s.lastError=error ? JBSError(error.code,[NSString stringWithFormat:@"%@：网络请求失败（%@），请检查网络后重试。",JBSProviderName(provider),error.localizedDescription]) : parseError; s.providerIndex++; [s nextRequest]; return; }
+            // One transparent retry on a dropped connection: free endpoints are
+            // flaky over mobile data, and the text is cheap to resend.
+            if (!translated && error && provider!=JBSTranslationProviderBing && !s.requestRetried) {
+                s.requestRetried=YES; [s nextRequest]; return;
+            }
+            if (!translated) { s.requestRetried=NO; s.failedProviders|=provider; s.lastError=error ? JBSError(error.code,[NSString stringWithFormat:@"%@：网络请求失败（%@），请检查网络后重试。",JBSProviderName(provider),error.localizedDescription]) : parseError; s.providerIndex++; [s nextRequest]; return; }
+            s.requestRetried=NO;
             NSCharacterSet *ws=NSCharacterSet.whitespaceAndNewlineCharacterSet; NSUInteger left=0,right=chunk.length; while (left<right && [ws characterIsMember:[chunk characterAtIndex:left]]) left++; while (right>left && [ws characterIsMember:[chunk characterAtIndex:right-1]]) right--; translated=[NSString stringWithFormat:@"%@%@%@",[chunk substringToIndex:left],[translated stringByTrimmingCharactersInSet:ws],[chunk substringFromIndex:right]];
-            [s.cache setObject:translated forKey:[s cacheKey:provider chunk:chunk] cost:[translated lengthOfBytesUsingEncoding:NSUTF8StringEncoding]]; [s.results addObject:translated]; s.index++; s.providerIndex=0; s.lastError=nil; [s next];
+            [s.cache setObject:translated forKey:[s cacheKey:provider chunk:chunk] cost:[translated lengthOfBytesUsingEncoding:NSUTF8StringEncoding]]; [s.results addObject:translated]; s.offset=nextOffset; s.providerIndex=0; s.lastError=nil; [s nextRequest];
         });
     }]; [self.task resume];
 }
-- (void)next { if (!self.completion) return; if (![self policyStillValid]) { [self cancel]; return; } if (self.index>=self.chunks.count) { [self finish:[self.results componentsJoinedByString:@""] error:nil]; return; } NSString *chunk=self.chunks[self.index]; NSCharacterSet *letters=[NSCharacterSet characterSetWithCharactersInString:@"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"]; if ([chunk rangeOfCharacterFromSet:letters].location==NSNotFound) { [self.results addObject:chunk]; self.index++; self.providerIndex=0; [self next]; return; } [self nextRequest]; }
 - (void)translateText:(NSString *)text completion:(void (^)(NSString *,NSError *))completion {
     if (!NSThread.isMainThread) { NSString *copy=[text copy]; dispatch_async(dispatch_get_main_queue(),^{ [self translateText:copy completion:completion]; }); return; }
     JBSSettingsReload();
@@ -383,16 +424,17 @@ static NSURL *JBSOpenAIEndpoint(NSString *base) {
 }
 - (void)translateText:(NSString *)text authorizedProviders:(NSUInteger)providers controlToken:(NSString *)token completion:(void (^)(NSString *,NSError *))completion {
     if (!NSThread.isMainThread) { NSString *copy=[text copy], *boundToken=[token copy]; dispatch_async(dispatch_get_main_queue(),^{ [self translateText:copy authorizedProviders:providers controlToken:boundToken completion:completion]; }); return; }
-    [self cancel]; JBSSettingsReload(); self.completion=[completion copy]; self.policyProviders=providers; self.policyToken=[token copy]; self.chunks=JBSChunks(text); self.providers=[self enabledProviders];
+    [self cancel]; JBSSettingsReload(); self.completion=[completion copy]; self.policyProviders=providers; self.policyToken=[token copy]; NSArray<NSString *> *parts=JBSChunks(text); self.providers=[self enabledProviders];
     self.noKeyedProvider=!JBSSettingsBaiduConfigured() && !JBSSettingsOpenAIConfigured();
     if (![self policyStillValid]) { [self cancel]; return; }
-    if (!self.chunks.count) { [self finish:nil error:JBSError(1,@"未找到可翻译文字，或正文超过 10000 字节。请翻译较短的详情页。")]; return; }
+    if (!parts.count) { [self finish:nil error:JBSError(1,@"未找到可翻译文字，或正文超过 10000 字节。请翻译较短的详情页。")]; return; }
+    self.source=[text copy]; self.offset=0;
     if (!self.providers.count) {
         NSString *message=JBSSettingsBaiduConfigured()||JBSSettingsOpenAIConfigured() ? @"已开启的翻译服务不可用，请检查设置。" : @"尚未配置可用的翻译服务：请先在设置中填写「百度翻译开放平台」或「OpenAI 兼容接口」的密钥（也可保留 MyMemory 但会受每日额度限制）。";
         [self finish:nil error:JBSError(2,message)]; return;
     }
     NSURLSessionConfiguration *config=[self sessionConfiguration]; config.HTTPCookieStorage=nil; config.HTTPCookieAcceptPolicy=NSHTTPCookieAcceptPolicyNever; config.HTTPShouldSetCookies=NO; config.URLCache=nil; config.requestCachePolicy=NSURLRequestReloadIgnoringLocalCacheData; config.timeoutIntervalForRequest=20; config.timeoutIntervalForResource=60;
-    self.session=[NSURLSession sessionWithConfiguration:config delegate:self delegateQueue:NSOperationQueue.mainQueue]; self.results=[NSMutableArray array]; self.index=0; self.providerIndex=0; self.lastError=nil; self.failedProviders=0; [self next];
+    self.session=[NSURLSession sessionWithConfiguration:config delegate:self delegateQueue:NSOperationQueue.mainQueue]; self.results=[NSMutableArray array]; self.providerIndex=0; self.lastError=nil; self.failedProviders=0; self.requestRetried=NO; [self nextRequest];
 }
 - (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task willPerformHTTPRedirection:(NSHTTPURLResponse *)response newRequest:(NSURLRequest *)request completionHandler:(void (^)(NSURLRequest *))completionHandler {
     (void)response;
