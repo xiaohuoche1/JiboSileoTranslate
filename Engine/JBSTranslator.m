@@ -59,7 +59,12 @@ NSString *JBSParseBaiduSign(NSString *appID, NSString *text, NSString *salt, NSS
     NSData *bytes=[raw dataUsingEncoding:NSUTF8StringEncoding];
     if (!bytes.length) return nil;
     unsigned char digest[CC_MD5_DIGEST_LENGTH]={0};
+    // MD5 here is a protocol signature (Baidu requires it), not a security
+    // boundary; silence the SDK deprecation without weakening any check.
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
     if (!CC_MD5(bytes.bytes,(CC_LONG)bytes.length,digest)) return nil;
+#pragma clang diagnostic pop
     NSMutableString *hex=[NSMutableString stringWithCapacity:CC_MD5_DIGEST_LENGTH*2];
     for (int i=0;i<CC_MD5_DIGEST_LENGTH;i++) [hex appendFormat:@"%02x",digest[i]];
     return hex;
