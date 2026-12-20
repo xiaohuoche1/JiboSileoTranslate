@@ -120,7 +120,9 @@ int main(void) { @autoreleasepool {
       CHECK([Trace() isEqualToArray:(@[JBSBingHost,JBSBingHost,@"api.mymemory.translated.net"])]);
       NSUInteger count=Trace().count; done=0;
       [t translateText:@"fallback" completion:^(NSString *text,NSError *error){ CHECK(!error && [text isEqualToString:@"译文"]); done++; }];
-      Wait(^BOOL{return done==1;}); CHECK(Trace().count==count+2); }
+      // The token is still cached, so only Bing's POST runs again; MyMemory's
+      // chunk comes straight from the in-memory cache.
+      Wait(^BOOL{return done==1;}); CHECK(Trace().count==count+1); }
     // A settings change invalidates an in-flight reader; cancelling does too.
     for(NSUInteger mode=0;mode<2;mode++) {
         Mask(1); CHECK(JBSSettingsSetEnabled(YES)); Reset(); stalled=YES;
