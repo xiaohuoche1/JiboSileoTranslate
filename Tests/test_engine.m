@@ -145,6 +145,7 @@ int main(void) { @autoreleasepool {
     Wait(^BOOL{return done==1;}); CHECK(Trace().count==0);
     // A provider without credentials is skipped rather than attempted.
     CHECK(JBSSettingsSetString(@"OpenAIKey",@""));
+    CHECK(JBSSettingsSetEnabled(YES));
     Mask(7); Reset(); successIndex=-1; done=0;
     [t translateText:@"no credentials" completion:^(NSString *text,NSError *error){ CHECK(!text && error); done++; }];
     Wait(^BOOL{return done==1;}); CHECK(([Trace() isEqualToArray:@[@"fanyi-api.baidu.com",@"api.mymemory.translated.net"]]));
